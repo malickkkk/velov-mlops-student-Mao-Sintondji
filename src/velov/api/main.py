@@ -84,8 +84,20 @@ def initialize_database() -> psycopg.Connection | None:
         return None
 
     connection_url = database_url.replace("postgresql+psycopg://", "postgresql://", 1)
-    connection = psycopg.connect(connection_url)
-    with connection.cursor() as cursor:
+    connection = psycopg.connect(connection_url, autocommit=True)
+    try:
+        create_predictions_table(connection)
+    except Exception:
+        connection.close()
+        raise
+    logger.info("Base PostgreSQL initialisée")
+    return connection
+
+
+def create_predictions_table(connection: psycopg.Connection) -> None:
+    with connection.transaction(), connection.cursor() as cursor:
+        # Les workers peuvent démarrer ensemble. Sérialiser le CREATE dans cette base.
+        cursor.execute("SELECT pg_advisory_xact_lock(820536110109721139)")
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS predictions (
@@ -103,9 +115,6 @@ def initialize_database() -> psycopg.Connection | None:
             )
             """
         )
-    connection.commit()
-    logger.info("Base PostgreSQL initialisée")
-    return connection
 
 
 @asynccontextmanager
@@ -202,9 +211,7 @@ def save_prediction(item: PredictionRequest, prediction: PredictionResponse) -> 
                     prediction.model_version,
                 ),
             )
-        connection.commit()
-    except Exception as exc:
-        connection.rollback()
+    except psycopg.Error as exc:
         logger.exception("Échec de l'enregistrement de la prédiction")
         raise HTTPException(status_code=503, detail="Échec de l'enregistrement en base") from exc
 

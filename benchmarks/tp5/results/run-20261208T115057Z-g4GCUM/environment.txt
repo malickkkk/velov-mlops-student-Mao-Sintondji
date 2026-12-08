@@ -1,0 +1,16 @@
+captured_at_utc=2026-12-08T11:50:57Z
+git_commit=6d89f03
+platform=Darwin MacBook-Air-de-Malick.local 25.6.0 Darwin Kernel Version 25.6.0: Mon Oct 12 00:40:18 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_T8142 arm64
+project=velov-tp5-run-20261208t115057z-g4gcum
+ M benchmarks/tp5/locustfile.py
+ M docker-compose.yml
+ M requirements-dev.txt
+ M requirements.txt
+ M scripts/run_tp5_benchmarks.sh
+ M scripts/summarize_tp5_benchmarks.py
+ M src/velov/api/main.py
+docker=29.8.2 cpus=10 memory_bytes=8319504384 arch=aarch64
+5.5.1
+locust 2.48.0 from /Users/malickmao/Projet IA velov/velov-mlops-student-Mao-Sintondji/.venv/lib/python3.14/site-packages/locust (Python 3.14.8)
+image=sha256:5f6e227edb91f6af1f2ded1c29c63cfa1209589b21937a79ccb02839d4a9a585 cpus_nano=1000000000 command=["uvicorn","velov.api.main:app","--host","0.0.0.0","--port","8000","--workers","1"]
+image=sha256:5f6e227edb91f6af1f2ded1c29c63cfa1209589b21937a79ccb02839d4a9a585 cpus_nano=2000000000 command=["uvicorn","velov.api.main:app","--host","0.0.0.0","--port","8000","--workers","2"]

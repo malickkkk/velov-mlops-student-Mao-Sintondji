@@ -107,6 +107,43 @@ curl -X POST http://127.0.0.1:8000/v1/predict \
 Le `timestamp` doit porter un fuseau (`+02:00`, `Z`...) : sans fuseau, l'API répond 422.
 Les instants sont renvoyés et journalisés en UTC (`"target_timestamp": "2026-10-06T07:00:00Z"`).
 
+## TP5 — Performance de l’API
+
+Le test de charge cible `POST /v1/predict` avec l’insertion PostgreSQL activée.
+Le SLO exige **au moins 95 % des prédictions réussies en moins de 200 ms** et
+**strictement moins de 1 % de requêtes en échec**. Les réponses HTTP non conformes,
+les erreurs réseau et les expirations comptent comme des échecs.
+
+Le scénario envoie une prédiction par utilisateur virtuel, attend 0,5 s après
+chaque réponse et teste successivement 10, 25, 50, 100 et 150 utilisateurs.
+Les deux configurations utilisent la même image et le même modèle
+(`HistGradientBoostingRegressor`). Le quota Docker passe de 1 à 2 CPU et le
+nombre de processus Uvicorn de 1 à 2. Le protocole, les commandes et la lecture
+des chronos sont détaillés dans le [runbook](docs/runbook.md#7-benchmark-tp5).
+
+### Résultats du 8 décembre 2026
+
+Mesures locales sur macOS ARM64 avec Docker Desktop (10 CPU logiques et
+7,75 Gio alloués au moteur Linux). Les dix paliers représentent 48 676
+requêtes démarrées à charge stable. Tous les paliers ont enregistré 0 % d’erreurs.
+
+| Utilisateurs | p95 1 CPU (ms) | req/s 1 CPU | SLO 1 CPU | p95 2 CPU (ms) | req/s 2 CPU | SLO 2 CPU |
+|---:|---:|---:|:---:|---:|---:|:---:|
+| 10 | 70,5 | 18,3 | Oui | 67,2 | 18,5 | Oui |
+| 25 | 125,7 | 43,5 | Oui | 83,2 | 46,2 | Oui |
+| 50 | 298,3 | 70,9 | Non | 124,0 | 89,0 | Oui |
+| 100 | 607,3 | 95,8 | Non | 322,0 | 136,7 | Non |
+| 150 | 936,1 | 109,5 | Non | 524,5 | 169,0 | Non |
+
+Les paliers conformes vont jusqu’à **25 utilisateurs** avec 1 worker / 1 CPU
+et **50 utilisateurs** avec 2 workers / 2 CPU. À 50 utilisateurs, le p95 HTTP
+passe de 298,3 à 124,0 ms. L’inférence est le poste interne
+le plus lent à ce palier. Le runbook détaille aussi la hausse du temps passé
+hors de `_predict` à forte charge.
+
+[Synthèse CSV](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/summary.csv) · [Graphique de charge](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/comparison.png) ·
+[Chronos par étape](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/stages.png) · [Résultats bruts](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/raw)
+
 ## Exigences du projet
 
 Le service doit respecter les exigences de [docs/exigences.md](docs/exigences.md), de S1 à S9.

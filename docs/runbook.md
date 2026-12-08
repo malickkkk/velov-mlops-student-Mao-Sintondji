@@ -54,3 +54,104 @@ Les logs sont consultables avec `docker compose logs -f api` et
 - Consulter les logs de l'API et de PostgreSQL avant toute intervention.
 - Conserver le volume `pgdata` lors d'un arrêt normal ; ne pas utiliser
   `docker compose down -v` sauf si la suppression des données est volontaire.
+
+## 7. Benchmark TP5
+
+### Exécuter les mesures
+
+Ouvrir un terminal avec accès à Docker Desktop local. Vérifier les CPU
+et la mémoire alloués au moteur Docker. Deux CPU au minimum sont nécessaires
+pour la seconde configuration. Garder de la marge pour PostgreSQL et Locust.
+
+```bash
+docker context show
+docker info --format '{{.OSType}} {{.NCPU}} CPU {{.MemTotal}} octets'
+python3 -m venv .venv
+.venv/bin/python -m pip install 'locust>=2.31,<3' 'matplotlib>=3.8,<4'
+bash scripts/run_tp5_benchmarks.sh
+```
+
+Le script accepte un contexte local explicite via `TP5_DOCKER_CONTEXT`
+(`desktop-linux` dans la session macOS mesurée) et des ports libres via
+`API_HOST_PORT` et `DB_HOST_PORT` (18080 et 15432 par défaut).
+Il attribue un nom Compose et un répertoire de résultats uniques à chaque
+exécution. Il démarre l’API et PostgreSQL, initialise la table, valide
+`/ready` et échauffe le chemin de prédiction avec 20 appels. Les conteneurs
+de ce projet sont arrêtés à la fin et le volume de données est conservé.
+
+| Fichier dans `benchmarks/tp5/results/run-*/` | Contenu |
+|---|---|
+| `environment.txt`, `model.json` | Contexte d’exécution, image, quota, commande Uvicorn, métadonnées et empreinte de l’artefact |
+| `raw/*_requests.csv` | Une ligne par requête avec latence HTTP, indicateur de palier, erreur éventuelle et temps par étape |
+| `raw/*_stats*.csv`, `raw/*.log` | Statistiques Locust sur l’exécution entière, montée en charge comprise |
+| `resources/*.tsv` | CPU et RSS du processus Locust, CPU et mémoire des conteneurs API et PostgreSQL |
+| `summary.csv`, `summary.json`, `comparison.png`, `stages.png` | Résultats des paliers stables, comparaison des configurations et p95 des étapes internes |
+
+### Lire les mesures
+
+Le scénario ajoute 10 utilisateurs par seconde, puis garde chaque palier
+environ une minute. La synthèse retient les requêtes démarrées une fois le
+palier atteint. Elle calcule le débit sur la période observée du palier
+jusqu’à la dernière requête terminée. Les quantiles de latence portent sur
+les réponses réussies. Le taux d’erreur porte sur toutes les tentatives du
+palier. Le calcul du SLO compte directement les succès sous 200 ms pour
+éviter l’ambiguïté d’un p95 arrondi.
+
+Les chronos du serveur mesurent la construction du DataFrame, les features
+(calendrier de Lyon et occupation), l’inférence, la construction de la
+réponse et la persistance PostgreSQL. `total_ms` couvre `_predict`.
+La latence Locust couvre aussi le réseau, la validation HTTP, l’attente
+avant l’exécution du handler et la sérialisation. Les p95 de ces durées
+correspondent potentiellement à des requêtes différentes. Pour estimer ce qui
+se passe hors de `_predict`, calculer l’écart requête par requête avant d’en
+prendre le percentile. Si la latence augmente, confronter cet écart et les
+temps des étapes aux relevés CPU de l’API, de PostgreSQL et de Locust.
+
+Les quotas Docker limitent le temps CPU disponible. OpenMP et OpenBLAS sont
+limités à un thread chacun dans les deux configurations afin de réduire le
+parallélisme interne du modèle sous quota. Chaque insertion est atomique
+en autocommit. Chaque worker garde sa connexion et un verrou transactionnel
+PostgreSQL sérialise la création initiale de la table entre les workers.
+
+### Diagnostic du 8 décembre 2026
+
+Le [tableau des dix mesures](../README.md#résultats-du-8-décembre-2026)
+indique les paliers compatibles avec le SLO. Les données ont été collectées
+sur Docker Desktop macOS ARM64. Les deux configurations utilisent le même
+artefact du modèle provenant du simulateur et de l’entraînement du dépôt.
+
+Les durées ci-dessous sont les p95 en millisecondes, calculés séparément sur
+chaque étape, puis sur l’écart entre la latence HTTP et `total_ms` par requête.
+
+| Configuration | Utilisateurs | DataFrame | Features | Inférence | Réponse | PostgreSQL | Hors de `_predict` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 worker(s) / 1 CPU | 50 | 0,33 | 1,64 | 192,49 | 0,08 | 82,47 | 187,82 |
+| 2 worker(s) / 2 CPU | 50 | 0,42 | 2,10 | 90,97 | 0,09 | 13,09 | 40,05 |
+| 1 worker(s) / 1 CPU | 150 | 0,23 | 1,12 | 202,78 | 0,06 | 183,34 | 777,49 |
+| 2 worker(s) / 2 CPU | 150 | 0,25 | 1,50 | 230,72 | 0,07 | 185,54 | 374,27 |
+
+- **À 50 utilisateurs**, l’inférence domine les étapes instrumentées.
+  Son p95 passe de 192,5 à 91,0 ms
+  avec 2 workers / 2 CPU. PostgreSQL passe de 82,5
+  à 13,1 ms. La configuration parallèle remet le
+  palier dans le SLO avec 99,80 % des prédictions réussies
+  sous 200 ms.
+- **À 150 utilisateurs**, le p95 HTTP atteint 936,1 ms avec 1 CPU et
+  524,5 ms avec 2 CPU. Le temps hors de `_predict` représente un
+  poste important, avec un p95 de 777,5 et
+  374,3 ms respectivement. Cette mesure regroupe
+  l’attente avant le handler et les autres coûts HTTP. L’attribution précise
+  de cet écart demande des chronos supplémentaires autour du handler.
+- **Ressources à 150 utilisateurs**. Le CPU de l’API atteint 95,2 %
+  avec 1 CPU et 134,8 % avec 2 CPU dans les relevés Docker. La mémoire
+  de l’API culmine respectivement à 152,9 et 319,6 Mio, en
+  cohérence avec le chargement du modèle dans chaque worker. Le processus Locust
+  atteint 9,3 % et 17,1 % de CPU sur ces deux paliers.
+
+La comparaison porte sur la configuration complète, car le quota et le nombre
+de workers varient ensemble. Le débit dépend aussi de la latence avec ce
+scénario à attente fixe. Les résultats décrivent une exécution par palier, sur
+une charge synthétique de prédictions unitaires et avec une persistance locale.
+
+[Relevés de ressources](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/resources) · [Métadonnées du modèle](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/model.json) ·
+[Environnement de mesure](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/environment.txt)

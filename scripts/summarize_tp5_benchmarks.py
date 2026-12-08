@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from math import ceil
 from pathlib import Path
 
 import matplotlib
@@ -13,56 +14,62 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 
-EXPECTED_RUNS = {
-    f"{config}_{users}users"
-    for config in ("1cpu_1worker", "2cpu_2workers")
-    for users in (10, 25, 50, 100, 150)
-}
+LEVELS = (10, 25, 50, 100, 150)
+STAGES = (
+    "dataframe_creation_ms",
+    "feature_engineering_ms",
+    "model_inference_ms",
+    "response_building_ms",
+    "postgres_persistence_ms",
+    "total_ms",
+)
 
 
-def load_run(prefix: Path) -> dict[str, object]:
-    stats_path = prefix.with_name(f"{prefix.name}_stats.csv")
-    if not stats_path.is_file():
-        raise FileNotFoundError(f"Locust stats CSV missing: {stats_path}")
+def percentile(values: list[float], fraction: float) -> float | None:
+    if not values:
+        return None
+    return round(sorted(values)[ceil(len(values) * fraction) - 1], 3)
 
-    with stats_path.open(newline="", encoding="utf-8") as file:
-        rows = list(csv.DictReader(file))
-    row = next(
-        (
-            item
-            for item in rows
-            if item.get("Type") == "POST" and item.get("Name") == "/v1/predict"
-        ),
-        None,
-    )
-    if row is None:
-        raise ValueError(f"No /v1/predict stats row in {stats_path}")
 
-    request_count = int(row["Request Count"])
-    if request_count == 0:
-        raise ValueError(f"No requests recorded in {stats_path}")
+def load_run(path: Path, workers: int, users: int) -> dict[str, object]:
+    with path.open(newline="", encoding="utf-8") as file:
+        steady = [row for row in csv.DictReader(file) if row["steady"] == "1"]
+    if not steady:
+        raise ValueError(f"Aucune requête au palier dans {path}")
 
-    failure_count = int(row["Failure Count"])
-    workers = 1 if prefix.name.startswith("1cpu_1worker") else 2
-    cpus = workers
-    users = int(prefix.name.rsplit("_", 1)[1].removesuffix("users"))
-    error_rate = failure_count / request_count
-    p95_ms = float(row["95%"])
+    successes = [row for row in steady if not row["error"]]
+    latency = [float(row["latency_ms"]) for row in successes]
+    outside_predict = [
+        float(row["latency_ms"]) - float(row["total_ms"]) for row in successes
+    ]
+    failures = len(steady) - len(successes)
+    fast = sum(value < 200 for value in latency)
+    elapsed = max(float(row["elapsed_at_completion_s"]) for row in steady)
 
-    return {
+    row = {
         "configuration": "1 worker / 1 CPU" if workers == 1 else "2 workers / 2 CPUs",
         "workers": workers,
-        "cpus": cpus,
+        "cpus": workers,
         "users": users,
-        "requests": request_count,
-        "failures": failure_count,
-        "error_rate_pct": round(error_rate * 100, 4),
-        "p50_ms": float(row["50%"]),
-        "p95_ms": p95_ms,
-        "p99_ms": float(row["99%"]),
-        "requests_per_second": float(row["Requests/s"]),
-        "slo_pass": p95_ms < 200 and error_rate < 0.01,
+        "requests": len(steady),
+        "failures": failures,
+        "error_rate_pct": round(100 * failures / len(steady), 4),
+        "success_under_200ms": fast,
+        "success_under_200ms_pct": round(100 * fast / len(successes), 4) if successes else None,
+        "p50_ms": percentile(latency, 0.50),
+        "p95_ms": percentile(latency, 0.95),
+        "p99_ms": percentile(latency, 0.99),
+        "p50_outside_predict_ms": percentile(outside_predict, 0.50),
+        "p95_outside_predict_ms": percentile(outside_predict, 0.95),
+        "observed_seconds": round(elapsed, 3),
+        "requests_per_second": round(len(steady) / elapsed, 3),
+        "slo_pass": bool(successes) and fast * 100 >= 95 * len(successes) and failures * 100 < len(steady),
     }
+    for stage in STAGES:
+        values = [float(result[stage]) for result in successes]
+        row[f"p50_{stage}"] = percentile(values, 0.50)
+        row[f"p95_{stage}"] = percentile(values, 0.95)
+    return row
 
 
 def write_chart(rows: list[dict[str, object]], output_path: Path) -> None:
@@ -74,8 +81,10 @@ def write_chart(rows: list[dict[str, object]], output_path: Path) -> None:
             (row for row in rows if row["configuration"] == label),
             key=lambda row: int(row["users"]),
         )
+        if not config_rows:
+            continue
         users = [int(row["users"]) for row in config_rows]
-        axes[0].plot(users, [float(row["p95_ms"]) for row in config_rows], "o-", label=label, color=color)
+        axes[0].plot(users, [row["p95_ms"] for row in config_rows], "o-", label=label, color=color)
         axes[1].plot(users, [float(row["error_rate_pct"]) for row in config_rows], "o-", label=label, color=color)
         axes[2].plot(
             users,
@@ -92,6 +101,7 @@ def write_chart(rows: list[dict[str, object]], output_path: Path) -> None:
     axes[2].set(title="Débit", xlabel="Utilisateurs Locust", ylabel="Requêtes / seconde")
 
     for axis in axes:
+        axis.set_xticks(LEVELS)
         axis.grid(True, alpha=0.25)
         axis.legend()
 
@@ -101,21 +111,47 @@ def write_chart(rows: list[dict[str, object]], output_path: Path) -> None:
     plt.close(figure)
 
 
+def write_stage_chart(rows: list[dict[str, object]], output_path: Path) -> None:
+    labels = {
+        "dataframe_creation_ms": "Création du DataFrame",
+        "feature_engineering_ms": "Calcul des features",
+        "model_inference_ms": "Inférence",
+        "response_building_ms": "Construction de la réponse",
+        "postgres_persistence_ms": "Persistance PostgreSQL",
+    }
+    configurations = sorted({row["configuration"] for row in rows})
+    figure, axes = plt.subplots(1, len(configurations), figsize=(6.5 * len(configurations), 4.5),
+                                squeeze=False, sharey=True)
+    for axis, config in zip(axes[0], configurations, strict=True):
+        config_rows = sorted(
+            (row for row in rows if row["configuration"] == config),
+            key=lambda row: row["users"],
+        )
+        users = [row["users"] for row in config_rows]
+        for stage, label in labels.items():
+            axis.plot(users, [row[f"p95_{stage}"] for row in config_rows], "o-", label=label)
+        axis.set(title=config, xlabel="Utilisateurs Locust", xticks=users, yscale="log")
+        axis.grid(True, which="both", alpha=0.25)
+    axes[0, 0].set_ylabel("p95 en millisecondes (échelle logarithmique)")
+    handles, legend_labels = axes[0, -1].get_legend_handles_labels()
+    figure.legend(handles, legend_labels, loc="lower center", ncol=3, frameon=False)
+    figure.suptitle("TP5 — Durée des étapes de _predict")
+    figure.tight_layout(rect=(0, 0.13, 1, 1))
+    figure.savefig(output_path, dpi=160)
+    plt.close(figure)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw-dir", type=Path, default=Path("benchmarks/tp5/results/raw"))
     parser.add_argument("--output-dir", type=Path, default=Path("benchmarks/tp5/results"))
+    parser.add_argument("--max-workers", type=int, choices=(1, 2), default=2)
     args = parser.parse_args()
-
-    prefixes = sorted(
-        path.name.removesuffix("_stats.csv")
-        for path in args.raw_dir.glob("*_stats.csv")
-    )
-    missing = EXPECTED_RUNS - set(prefixes)
-    if missing:
-        raise FileNotFoundError(f"Benchmark runs missing: {', '.join(sorted(missing))}")
-
-    rows = [load_run(args.raw_dir / prefix) for prefix in sorted(EXPECTED_RUNS)]
+    rows = [
+        load_run(args.raw_dir / f"{workers}cpu_{workers}worker_{users}users_requests.csv", workers, users)
+        for workers in range(1, args.max_workers + 1)
+        for users in LEVELS
+    ]
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     summary_path = args.output_dir / "summary.csv"
@@ -129,6 +165,7 @@ def main() -> None:
         encoding="utf-8",
     )
     write_chart(rows, args.output_dir / "comparison.png")
+    write_stage_chart(rows, args.output_dir / "stages.png")
 
     print(f"Summary: {summary_path}")
     print(f"Chart: {args.output_dir / 'comparison.png'}")
@@ -137,7 +174,7 @@ def main() -> None:
         status = "PASS" if row["slo_pass"] else "FAIL"
         print(
             f"  {row['configuration']}, {row['users']} users: "
-            f"p95={row['p95_ms']:.2f} ms, errors={row['error_rate_pct']:.4f}% -> {status}"
+            f"p95={row['p95_ms']} ms, errors={row['error_rate_pct']:.4f}% -> {status}"
         )
 
 

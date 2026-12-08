@@ -1,108 +1,121 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT_DIR"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+docker_context="${TP5_DOCKER_CONTEXT:-$(docker context show)}"
+endpoint="$(docker context inspect "$docker_context" --format '{{.Endpoints.docker.Host}}')"
+case "$endpoint" in
+  unix://*) ;;
+  *) printf 'TP5 exige un socket Docker local (contexte : %s).\n' "$docker_context" >&2; exit 1 ;;
+esac
+DOCKER=(docker --context "$docker_context")
+docker_cpus="$("${DOCKER[@]}" info --format '{{.NCPU}}')"
+python="${TP5_PYTHON:-.venv/bin/python}"
+locust_version="$("$python" -m locust --version)"
+"$python" -c 'import matplotlib'
 
-export API_HOST_PORT=18080
-export DB_HOST_PORT=15432
+export API_HOST_PORT="${API_HOST_PORT:-18080}"
+export DB_HOST_PORT="${DB_HOST_PORT:-15432}"
+export GIT_COMMIT="$(git rev-parse --short HEAD)"
+export IMAGE_NAME=velov-api-tp5
+export API_HOST_BIND=127.0.0.1 DB_HOST_BIND=127.0.0.1
+export API_OMP_THREADS=1 API_BLAS_THREADS=1
 
-COMPOSE=(docker compose --project-name velov-tp5-benchmark)
-RESULTS_DIR="benchmarks/tp5/results"
-RAW_DIR="$RESULTS_DIR/raw"
-RESOURCE_DIR="$RESULTS_DIR/resources"
-mkdir -p "$RAW_DIR" "$RESOURCE_DIR"
+mkdir -p benchmarks/tp5/results
+results="$(mktemp -d "benchmarks/tp5/results/run-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
+raw="$results/raw"
+mkdir "$raw" "$results/resources"
+project="velov-tp5-$(basename "$results" | tr '[:upper:]' '[:lower:]')"
+COMPOSE=("${DOCKER[@]}" compose --project-name "$project")
+
+cleanup() {
+  if [[ -n "${locust_pid:-}" ]]; then
+    kill -TERM "$locust_pid" 2>/dev/null || true
+    wait "$locust_pid" 2>/dev/null || true
+  fi
+  "${COMPOSE[@]}" stop
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+printf 'Résultats : %s\n' "$results"
 
 {
-  printf 'captured_at_utc=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  printf 'git_commit=%s\n' "$(git rev-parse --short HEAD)"
-  printf 'platform=%s\n' "$(uname -a)"
-  printf 'logical_cpus=%s\n' "$(nproc)"
-  printf 'memory_available_kib=%s\n' "$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
-  printf 'docker=%s\n' "$(docker version --format '{{.Server.Version}}')"
-  printf 'compose=%s\n' "$(docker compose version --short)"
-  printf 'locust=%s\n' "$(.venv/bin/python -m locust --version)"
-} > "$RESULTS_DIR/environment.txt"
+  date -u +captured_at_utc=%Y-%m-%dT%H:%M:%SZ
+  printf 'git_commit=%s\nplatform=%s\nproject=%s\n' "$GIT_COMMIT" "$(uname -a)" "$project"
+  git status --short --untracked-files=no
+  "${DOCKER[@]}" info --format 'docker={{.ServerVersion}} cpus={{.NCPU}} memory_bytes={{.MemTotal}} arch={{.Architecture}}'
+  "${COMPOSE[@]}" version --short
+  printf '%s\n' "$locust_version"
+} > "$results/environment.txt"
 
 wait_until_ready() {
   for _ in $(seq 1 60); do
-    if curl --fail --silent "http://127.0.0.1:${API_HOST_PORT}/ready" >/dev/null; then
+    if curl --fail --silent --max-time 2 "http://127.0.0.1:${API_HOST_PORT}/ready" >/dev/null; then
       return
     fi
     sleep 1
   done
   "${COMPOSE[@]}" logs api db
-  printf 'API readiness timed out\n' >&2
   return 1
 }
 
-warm_up_workers() {
-  for _ in $(seq 1 20); do
-    curl --fail --silent --show-error \
-      -H 'Content-Type: application/json' \
-      -d '{"station_id":3,"timestamp":"2026-10-06T08:00:00+02:00","capacity":20,"bikes_available":12,"temperature":14.5,"is_raining":false}' \
-      "http://127.0.0.1:${API_HOST_PORT}/v1/predict" >/dev/null
-  done
-}
-
 run_load() {
-  local cpu_limit="$1"
-  local workers="$2"
-  local users="$3"
-  local config="$4"
-  local prefix="$RAW_DIR/${config}_${users}users"
-  local resource_file="$RESOURCE_DIR/${config}_${users}users.tsv"
-  local locust_pid
-  local process_stats
-  local available_memory
-  local container_ids
-  local container_stats
+  local users="$1" config="$2"
+  local prefix="$raw/${config}_${users}users"
+  local resource_file="$results/resources/${config}_${users}users.tsv"
+  local process_stats container_stats container_ids run_time
+  # 10 utilisateurs/s, puis environ 60 s au palier.
+  run_time=$((60 + (users + 9) / 10))
+  container_ids="$("${COMPOSE[@]}" ps -q api db)"
 
-  printf 'Starting %s: %s users, %s CPU(s), %s worker(s)\n' \
-    "$config" "$users" "$cpu_limit" "$workers"
-
-  .venv/bin/python -m locust \
-    -f benchmarks/tp5/locustfile.py \
-    --headless \
-    --host "http://127.0.0.1:${API_HOST_PORT}" \
-    --users "$users" \
-    --spawn-rate 10 \
-    --run-time 75s \
-    --csv "$prefix" \
-    --csv-full-history \
-    > "${prefix}.log" 2>&1 &
+  printf 'Mesure %s, %s utilisateurs\n' "$config" "$users"
+  TP5_REQUESTS_CSV="${prefix}_requests.csv" "$python" -m locust \
+    -f benchmarks/tp5/locustfile.py --headless --host "http://127.0.0.1:${API_HOST_PORT}" \
+    --users "$users" --spawn-rate 10 --run-time "${run_time}s" --stop-timeout 12 \
+    --exit-code-on-error 0 --csv "$prefix" --csv-full-history > "${prefix}.log" 2>&1 &
   locust_pid=$!
 
-  printf 'timestamp_utc\tlocust_cpu_pct\tlocust_rss_kib\tmem_available_kib\tcontainer_stats\n' > "$resource_file"
-  mapfile -t container_ids < <("${COMPOSE[@]}" ps -q api db)
+  printf 'timestamp_utc\tlocust_cpu_pct\tlocust_rss_kib\tcontainer_stats\n' > "$resource_file"
   while kill -0 "$locust_pid" 2>/dev/null; do
-    process_stats="$(ps -p "$locust_pid" -o %cpu=,rss= | awk '{printf "%s\t%s", $1, $2}')"
-    available_memory="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
-    container_stats="$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' "${container_ids[@]}" | tr '\n' ';')"
-    printf '%s\t%s\t%s\t%s\t%s\n' \
-      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      "${process_stats:-0.0$'\t'0}" \
-      "$available_memory" \
-      "$container_stats" >> "$resource_file"
+    if ! process_stats="$(ps -p "$locust_pid" -o %cpu=,rss= | awk '{printf "%s\t%s", $1, $2}')"; then
+      break
+    fi
+    # Les identifiants Docker, un par ligne, doivent être passés séparément.
+    # shellcheck disable=SC2086
+    container_stats="$("${DOCKER[@]}" stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' $container_ids | tr '\n' ';')"
+    printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      "${process_stats:-$'\t'}" "$container_stats" >> "$resource_file"
     sleep 5
   done
   wait "$locust_pid"
+  locust_pid=
 }
 
-"${COMPOSE[@]}" up -d db
-
-for config in "1.0 1 1cpu_1worker" "2.0 2 2cpu_2workers"; do
-  read -r API_CPUS API_WORKERS config_name <<< "$config"
-  export API_CPUS API_WORKERS
+"${COMPOSE[@]}" build api
+"${COMPOSE[@]}" up -d --wait db
+max_workers=2
+if (( docker_cpus < 2 )); then
+  printf 'Comparaison à deux CPU indisponible : Docker expose %s CPU(s).\n' "$docker_cpus"
+  max_workers=1
+fi
+for workers in $(seq 1 "$max_workers"); do
+  export API_CPUS="$workers" API_WORKERS="$workers"
+  config_name="${workers}cpu_${workers}worker"
   "${COMPOSE[@]}" up -d --no-deps --force-recreate api
   wait_until_ready
-  warm_up_workers
-
-  for users in 10 25 50 100 150; do
-    run_load "$API_CPUS" "$API_WORKERS" "$users" "$config_name"
+  "${DOCKER[@]}" inspect --format 'image={{.Image}} cpus_nano={{.HostConfig.NanoCpus}} command={{json .Config.Cmd}}' \
+    "$("${COMPOSE[@]}" ps -q api)" >> "$results/environment.txt"
+  curl --fail --silent --show-error "http://127.0.0.1:${API_HOST_PORT}/v1/model" > "$results/model.json"
+  for _ in $(seq 1 20); do
+    curl --fail --silent --show-error --max-time 10 -H 'Content-Type: application/json' \
+      -d '{"station_id":3,"timestamp":"2026-10-06T08:00:00+02:00","capacity":20,"bikes_available":12,"temperature":14.5,"is_raining":false}' \
+      "http://127.0.0.1:${API_HOST_PORT}/v1/predict" >/dev/null
   done
+  for users in 10 25 50 100 150; do
+    run_load "$users" "$config_name"
+  done
+  "${COMPOSE[@]}" logs --no-color api > "$results/resources/${config_name}_api.log"
 done
 
-.venv/bin/python scripts/summarize_tp5_benchmarks.py \
-  --raw-dir "$RAW_DIR" \
-  --output-dir "$RESULTS_DIR"
+"$python" scripts/summarize_tp5_benchmarks.py --raw-dir "$raw" --output-dir "$results" --max-workers "$max_workers"

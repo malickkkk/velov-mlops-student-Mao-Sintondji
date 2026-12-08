@@ -1,0 +1,10 @@
+timestamp_utc	locust_cpu_pct	locust_rss_kib	container_stats
+2026-12-08T11:58:00Z	0.0	240	velov-tp5-run-20261208t115057z-g4gcum-api-1 15.60% 301.3MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 1.87% 35.38MiB / 7.748GiB;
+2026-12-08T11:58:07Z	3.1	67760	velov-tp5-run-20261208t115057z-g4gcum-api-1 16.70% 301.3MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.13% 35.46MiB / 7.748GiB;
+2026-12-08T11:58:13Z	1.3	67792	velov-tp5-run-20261208t115057z-g4gcum-api-1 20.17% 301.5MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.25% 35.52MiB / 7.748GiB;
+2026-12-08T11:58:20Z	1.6	67856	velov-tp5-run-20261208t115057z-g4gcum-api-1 15.92% 301.5MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 1.86% 35.3MiB / 7.748GiB;
+2026-12-08T11:58:27Z	1.5	67936	velov-tp5-run-20261208t115057z-g4gcum-api-1 18.16% 301.5MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.28% 35.27MiB / 7.748GiB;
+2026-12-08T11:58:34Z	1.7	67936	velov-tp5-run-20261208t115057z-g4gcum-api-1 17.70% 301.6MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.21% 35.5MiB / 7.748GiB;
+2026-12-08T11:58:41Z	1.9	54672	velov-tp5-run-20261208t115057z-g4gcum-api-1 11.50% 301.3MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.26% 35.39MiB / 7.748GiB;
+2026-12-08T11:58:48Z	1.3	54688	velov-tp5-run-20261208t115057z-g4gcum-api-1 16.78% 301.5MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.18% 35.48MiB / 7.748GiB;
+2026-12-08T11:58:55Z	1.2	54736	velov-tp5-run-20261208t115057z-g4gcum-api-1 17.21% 301.5MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 1.81% 35.7MiB / 7.748GiB;

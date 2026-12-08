@@ -1,0 +1,13 @@
+timestamp_utc	locust_cpu_pct	locust_rss_kib	container_stats
+2026-12-08T11:56:35Z	0.0	240	velov-tp5-run-20261208t115057z-g4gcum-api-1 17.00% 149.6MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.32% 32.92MiB / 7.748GiB;
+2026-12-08T11:56:42Z	8.1	72256	velov-tp5-run-20261208t115057z-g4gcum-api-1 81.09% 150.3MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.80% 32.82MiB / 7.748GiB;
+2026-12-08T11:56:48Z	3.6	71744	velov-tp5-run-20261208t115057z-g4gcum-api-1 92.57% 151MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 2.15% 32.64MiB / 7.748GiB;
+2026-12-08T11:56:55Z	2.0	73728	velov-tp5-run-20261208t115057z-g4gcum-api-1 58.84% 151.7MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.88% 32.7MiB / 7.748GiB;
+2026-12-08T11:57:02Z	9.3	81328	velov-tp5-run-20261208t115057z-g4gcum-api-1 74.58% 152.1MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.76% 32.93MiB / 7.748GiB;
+2026-12-08T11:57:09Z	3.0	80976	velov-tp5-run-20261208t115057z-g4gcum-api-1 61.80% 151.8MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 2.61% 33.26MiB / 7.748GiB;
+2026-12-08T11:57:16Z	3.1	81104	velov-tp5-run-20261208t115057z-g4gcum-api-1 78.69% 152.1MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 1.04% 33.39MiB / 7.748GiB;
+2026-12-08T11:57:23Z	8.8	81616	velov-tp5-run-20261208t115057z-g4gcum-api-1 95.16% 151.8MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.94% 33.49MiB / 7.748GiB;
+2026-12-08T11:57:29Z	2.9	81616	velov-tp5-run-20261208t115057z-g4gcum-api-1 58.38% 152.7MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 0.71% 33.41MiB / 7.748GiB;
+2026-12-08T11:57:35Z	3.9	78432	velov-tp5-run-20261208t115057z-g4gcum-api-1 94.14% 152.6MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 1.03% 33.59MiB / 7.748GiB;
+2026-12-08T11:57:42Z	2.5	78752	velov-tp5-run-20261208t115057z-g4gcum-api-1 60.79% 152.9MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 1.03% 34.14MiB / 7.748GiB;
+2026-12-08T11:57:49Z	0.9	77760	velov-tp5-run-20261208t115057z-g4gcum-api-1 64.73% 152.2MiB / 7.748GiB;velov-tp5-run-20261208t115057z-g4gcum-db-1 2.92% 34.33MiB / 7.748GiB;
