@@ -24,3 +24,6 @@ benchmarks/tp5/results/
 reports/
 
 .env.tp6-local
+
+# Configuration AWS du binôme
+deploy/env.sh

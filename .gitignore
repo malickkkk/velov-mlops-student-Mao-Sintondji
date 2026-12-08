@@ -21,3 +21,6 @@ logs/
 certs/
 
 .env.tp6-local
+
+# Configuration AWS du binôme
+deploy/env.sh

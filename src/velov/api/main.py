@@ -12,6 +12,7 @@ Horodatage : les timestamps entrants doivent porter un fuseau ; ils sont normali
 
 Configuration (variables d'environnement, jamais en dur dans le code) :
     MODEL_DIR     dossier contenant model.joblib et metadata.json (défaut : models)
+    MODEL_URI     préfixe s3://bucket/models/version utilisé quand il est défini
 
 Lancement :
     uvicorn velov.api.main:app --host 0.0.0.0 --port 8000
@@ -26,6 +27,8 @@ import time
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 import joblib
 import numpy as np
@@ -81,6 +84,33 @@ def load_model(model_dir: Path) -> tuple[object, dict]:
     return artifact, metadata
 
 
+def load_served_model(model_uri: str | None, model_dir: Path) -> tuple[object, dict]:
+    """Récupère l'export S3 en utilisant les identifiants AWS de l'environnement."""
+    if not model_uri:
+        return load_model(model_dir)
+
+    parsed = urlsplit(model_uri)
+    prefix = parsed.path.strip("/")
+    if (
+        parsed.scheme != "s3" or not parsed.netloc or not prefix or parsed.query or parsed.fragment
+    ):
+        raise ValueError("MODEL_URI doit être un préfixe s3://bucket/models/version")
+
+    import boto3
+
+    with TemporaryDirectory(prefix="velov-model-") as directory:
+        dest = Path(directory)
+        client = boto3.client("s3")
+        metadata_path = dest / METADATA_FILENAME
+        client.download_file(parsed.netloc, f"{prefix}/{METADATA_FILENAME}", str(metadata_path))
+        metadata = json.loads(metadata_path.read_text())
+        filename = metadata["artifact"]["file"]
+        if not isinstance(filename, str) or Path(filename).name != filename or filename in ("", ".", ".."):
+            raise ValueError("Nom d'artefact invalide dans metadata.json")
+        client.download_file(parsed.netloc, f"{prefix}/{filename}", str(dest / filename))
+        return load_model(dest)
+
+
 def initialize_database() -> psycopg.Connection | None:
     database_url = os.getenv("DATABASE_URL")
     if not database_url:
@@ -124,15 +154,17 @@ def create_predictions_table(connection: psycopg.Connection) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     model_dir = Path(os.getenv("MODEL_DIR", "models"))
+    model_uri = os.getenv("MODEL_URI")
+    model_source = model_uri or model_dir
     try:
-        STATE["model"], STATE["metadata"] = load_model(model_dir)
+        STATE["model"], STATE["metadata"] = load_served_model(model_uri, model_dir)
         MODEL_INFO.labels(
             STATE["metadata"]["model_version"], STATE["metadata"]["artifact"]["sha256"]
         ).set(1)
-        logger.info("Modèle %s chargé depuis %s", STATE["metadata"]["model_version"], model_dir)
+        logger.info("Modèle %s chargé depuis %s", STATE["metadata"]["model_version"], model_source)
     except Exception:
         # Le process démarre quand même : /health répond, /ready signale le problème.
-        logger.exception("Échec du chargement du modèle depuis %s", model_dir)
+        logger.exception("Échec du chargement du modèle depuis %s", model_source)
 
     try:
         STATE["database"] = initialize_database()
