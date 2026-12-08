@@ -31,7 +31,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import psycopg
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 
 from velov.api.schemas import (
     BatchPredictionRequest,
@@ -209,12 +209,31 @@ def save_prediction(item: PredictionRequest, prediction: PredictionResponse) -> 
         raise HTTPException(status_code=503, detail="Échec de l'enregistrement en base") from exc
 
 
-def _predict(items: list[PredictionRequest]) -> list[PredictionResponse]:
+def _predict(
+    items: list[PredictionRequest],
+    timings: dict[str, float] | None = None,
+) -> list[PredictionResponse]:
     if STATE["model"] is None:
         raise HTTPException(status_code=503, detail="Modèle non chargé")
+
+    total_started = time.perf_counter()
+    stage_started = time.perf_counter()
     raw = pd.DataFrame([item.model_dump() for item in items])
+    if timings is not None:
+        timings["dataframe_creation_ms"] = (time.perf_counter() - stage_started) * 1000
+
+    stage_started = time.perf_counter()
     features = add_features(raw)[FEATURES]  # même fonction qu'à l'entraînement
-    preds = np.clip(STATE["model"].predict(features), 0, raw["capacity"].to_numpy())
+    if timings is not None:
+        timings["feature_engineering_ms"] = (time.perf_counter() - stage_started) * 1000
+
+    stage_started = time.perf_counter()
+    raw_predictions = STATE["model"].predict(features)
+    if timings is not None:
+        timings["model_inference_ms"] = (time.perf_counter() - stage_started) * 1000
+
+    stage_started = time.perf_counter()
+    preds = np.clip(raw_predictions, 0, raw["capacity"].to_numpy())
     version = STATE["metadata"]["model_version"]
     predictions = [
         PredictionResponse(
@@ -225,16 +244,30 @@ def _predict(items: list[PredictionRequest]) -> list[PredictionResponse]:
         )
         for item, p in zip(items, preds, strict=True)
     ]
+    if timings is not None:
+        timings["response_building_ms"] = (time.perf_counter() - stage_started) * 1000
+
+    stage_started = time.perf_counter()
     for item, prediction in zip(items, predictions, strict=True):
         save_prediction(item, prediction)
+    if timings is not None:
+        timings["postgres_persistence_ms"] = (time.perf_counter() - stage_started) * 1000
+        timings["total_ms"] = (time.perf_counter() - total_started) * 1000
+
     return predictions
 
 
 @app.post("/v1/predict", response_model=PredictionResponse, tags=["model"])
-def predict(payload: PredictionRequest) -> PredictionResponse:
-    return _predict([payload])[0]
+def predict(payload: PredictionRequest, response: Response) -> PredictionResponse:
+    timings: dict[str, float] = {}
+    prediction = _predict([payload], timings)[0]
+    response.headers["X-Prediction-Timings-Ms"] = json.dumps(timings, separators=(",", ":"))
+    return prediction
 
 
 @app.post("/v1/predict/batch", response_model=BatchPredictionResponse, tags=["model"])
-def predict_batch(payload: BatchPredictionRequest) -> BatchPredictionResponse:
-    return BatchPredictionResponse(predictions=_predict(payload.items))
+def predict_batch(payload: BatchPredictionRequest, response: Response) -> BatchPredictionResponse:
+    timings: dict[str, float] = {}
+    predictions = _predict(payload.items, timings)
+    response.headers["X-Prediction-Timings-Ms"] = json.dumps(timings, separators=(",", ":"))
+    return BatchPredictionResponse(predictions=predictions)

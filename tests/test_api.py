@@ -9,6 +9,7 @@ TODO 9 [Should] : en ajouter d'autres, par exemple :
   - (Stretch) une station jamais vue à l'entraînement ne fait pas planter l'API
 """
 
+import json
 from datetime import UTC, datetime
 
 
@@ -18,6 +19,16 @@ def test_predict_valid(client, valid_payload):
     # 8 h à Lyon (+02:00) + 1 h = 7 h UTC, quel que soit le fuseau dans lequel l'API répond
     target = datetime.fromisoformat(r.json()["target_timestamp"])
     assert target == datetime(2026, 10, 6, 7, tzinfo=UTC)
+    timings = json.loads(r.headers["X-Prediction-Timings-Ms"])
+    assert set(timings) == {
+        "dataframe_creation_ms",
+        "feature_engineering_ms",
+        "model_inference_ms",
+        "response_building_ms",
+        "postgres_persistence_ms",
+        "total_ms",
+    }
+    assert all(value >= 0 for value in timings.values())
 
 
 def test_predict_rejects_bikes_above_capacity(client, valid_payload):

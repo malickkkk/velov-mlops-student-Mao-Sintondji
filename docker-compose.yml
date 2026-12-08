@@ -42,7 +42,6 @@
 services:
   db:
     image: postgres:17-alpine
-    container_name: velov-db
     environment:
       POSTGRES_USER: velov
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
@@ -50,7 +49,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "${DB_HOST_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U velov -d velov"]
       interval: 5s
@@ -65,11 +64,20 @@ services:
       args:
         MODEL_VERSION: ${MODEL_VERSION:-1.0.0}
         GIT_COMMIT: ${GIT_COMMIT:-dev}
-    container_name: velov-api
     ports:
-      - "8000:8000"
+      - "${API_HOST_PORT:-8000}:8000"
+    cpus: ${API_CPUS:-1.0}
     environment:
       DATABASE_URL: postgresql+psycopg://velov:${POSTGRES_PASSWORD:-secret}@db:5432/velov
+    command:
+      - uvicorn
+      - velov.api.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - "${API_WORKERS:-1}"
     depends_on:
       db:
         condition: service_healthy
@@ -97,7 +105,7 @@ services:
       context: .
       dockerfile: docker/mlflow.Dockerfile
     ports:
-      - "5000:5000"
+      - "${MLFLOW_HOST_PORT:-5000}:5000"
     command:
       - mlflow
       - server
