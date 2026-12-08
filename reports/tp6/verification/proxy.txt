@@ -1,0 +1,7 @@
+2026-12-08T13:03:19Z
+HTTP /health : 301
+HTTPS sans CA, code curl : 60
+HTTPS avec CA /ready : 200
+HTTPS /metrics : 404
+Publication du port API 8000 dans Docker : aucune
+HTTPS /ready après arrêt API : 502

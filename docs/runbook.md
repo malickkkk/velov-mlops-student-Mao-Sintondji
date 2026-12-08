@@ -155,3 +155,102 @@ une charge synthétique de prédictions unitaires et avec une persistance locale
 
 [Relevés de ressources](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/resources) · [Métadonnées du modèle](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/model.json) ·
 [Environnement de mesure](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/environment.txt)
+
+## 8. Exploitation et supervision (TP6)
+
+### Démarrer la stack
+
+Utiliser Docker Compose avec la prise en charge de `!override`. Créer le
+certificat pour le nom ou l’adresse IPv4 utilisé côté client. Le script
+protège la clé et conserve un certificat existant.
+
+```bash
+bash scripts/make_cert.sh 127.0.0.1
+# Dans .env, renseigner POSTGRES_PASSWORD et GRAFANA_ADMIN_PASSWORD.
+# Pour un essai local, ajouter PROXY_BIND=127.0.0.1.
+dc=(docker compose -f docker-compose.yml -f compose.monitoring.yaml)
+"${dc[@]}" up -d --wait --build db api nginx prometheus grafana
+"${dc[@]}" ps
+```
+
+Nginx publie HTTP et HTTPS (80 et 443 par défaut). Le port 8000 de l’API
+reste interne. PostgreSQL, Prometheus et Grafana sont liés à la boucle locale.
+Sur une VM, consulter leurs interfaces au moyen d’un tunnel SSH vers cette
+VM et ouvrir HTTPS avec le certificat distribué par un canal de confiance.
+Cette stack de supervision fixe un seul worker pour que les compteurs
+Prometheus en mémoire représentent un processus unique. Le Compose de
+base reste utilisable séparément avec les profils CPU du TP5.
+
+### Vérifier le proxy et les alertes
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/health
+curl -s https://127.0.0.1/ready
+curl --cacert certs/velov.crt https://127.0.0.1/ready
+curl --cacert certs/velov.crt -i https://127.0.0.1/metrics
+"${dc[@]}" exec -T prometheus promtool check rules /etc/prometheus/alerts.yml
+"${dc[@]}" cp docker/prometheus/alerts.test.yml prometheus:/tmp/alerts.test.yml
+"${dc[@]}" exec -T prometheus promtool test rules /tmp/alerts.test.yml
+```
+
+Les résultats attendus sont 301, le code curl 60 sans CA, HTTP 200 avec la
+CA et HTTP 404 sur le chemin public des métriques. Dans un projet de test
+isolé, arrêter uniquement l’API donne HTTP 502 via le proxy et l’alerte
+`ApiInjoignable` passe à `firing` après au moins 15 secondes. Redémarrer
+l’API et vérifier son retour à `UP` sur Prometheus.
+
+La validation locale a utilisé le projet Compose `velov-tp6-local` avec
+les ports 18086 (HTTP), 18446 (HTTPS), 15436 (PostgreSQL), 19096
+(Prometheus) et 13006 (Grafana), tous liés à la boucle locale.
+
+La métrique `velov:latence_sli:ratio_rate5m` divise les requêtes `POST
+/v1/predict` terminées en 200 ms ou moins par toutes les requêtes mesurées
+de cette route. Elle utilise le seau exact `le="0.2"` côté serveur, avec
+une fenêtre de cinq minutes. Le TP5 mesurait la latence HTTP côté client.
+Après une période sans trafic, l’absence de valeur exploitable signifie
+qu’aucune prédiction récente ne permet le calcul.
+
+| Alerte | Condition | Diagnostic |
+|---|---|---|
+| `ApiInjoignable` | `up == 0` pendant 15 s | Vérifier `compose ps`, les logs API et la cible Prometheus |
+| `LatenceHorsSLO` | SLI inférieur à 95 % pendant 5 min | Vérifier le débit et les étapes d’inférence et d’écriture PostgreSQL |
+| `Erreurs5xx` | Part des 5xx supérieure ou égale à 1 % pendant 5 min | Vérifier les logs, la disponibilité du modèle et la connexion PostgreSQL |
+
+Dans Grafana, ouvrir **Velov → Vélo’v · Exploitation**. Les panneaux de
+débit, de 5xx, de SLI et de version du modèle sont provisionnés depuis
+`docker/grafana/`. Le tableau réapparaît avec un volume Grafana neuf.
+
+### Rejouer et diagnostiquer la dérive
+
+Le dossier local `data/tp6/` contient les fichiers de travail. Utiliser
+l’artefact et le CSV exacts de l’API pour retrouver la fenêtre de test par
+`test_days`. Chaque nouvel artefact servi doit avoir sa propre version car
+PostgreSQL identifie l’artefact historique par la version enregistrée.
+
+```bash
+.venv/bin/python -m pip install -r requirements-monitoring.txt
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+mkdir -p data/tp6/models
+"${dc[@]}" cp api:/app/models/model.joblib data/tp6/models/model.joblib
+"${dc[@]}" cp api:/app/models/metadata.json data/tp6/models/metadata.json
+"${dc[@]}" cp api:/app/data/velov_history.csv data/tp6/reference.csv
+.venv/bin/python scripts/prepare_tp6_weeks.py --reference data/tp6/reference.csv --out data/tp6
+# Définir DATABASE_URL pour la base locale. Adapter les ports si nécessaire.
+for scenario in normal froid; do
+  .venv/bin/python -m velov.replay --url https://127.0.0.1 --cacert certs/velov.crt \
+    --data "data/tp6/$scenario-replay.csv"
+  .venv/bin/python -m velov.monitor --data data/tp6/reference.csv \
+    --model-dir data/tp6/models --observations "data/tp6/$scenario-observations.csv" \
+    --out "reports/tp6/$scenario"
+done
+```
+
+Exécuter le rapport de la semaine normale avant le replay froid. Pour
+réexaminer une semaine antérieure, passer son début UTC à `--week-start`.
+Le moniteur prend la dernière prédiction de chaque station et heure. La MAE
+associe la prévision à l’observation portant l’instant cible exact. Le
+compteur `scored` permet de distinguer la couverture des observations de
+l’erreur du modèle. Le rapport Evidently compare les distributions. Le
+ratio de MAE déclenche une alerte à partir de 1, avec un code de sortie 1.
+Vérifier `summary.json` et les erreurs par station avant toute décision de
+réentraînement.

@@ -6,6 +6,7 @@ on:
     branches:
       - TP3
       - feature/mlops-industrialisation
+      - tp6
   pull_request:
     branches:
       - TP3
@@ -48,3 +49,8 @@ jobs:
           PYTHONPATH: src
         run: |
           python -m pytest -q
+
+      - name: Test Prometheus rules
+        run: |
+          docker run --rm -v "$PWD/docker/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool prom/prometheus:v3.5.0 test rules /etc/prometheus/alerts.test.yml

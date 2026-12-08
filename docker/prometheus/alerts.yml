@@ -1,0 +1,24 @@
+groups:
+  - name: velov
+    rules:
+      - record: velov:latence_sli:ratio_rate5m
+        expr: |
+          sum(rate(http_request_duration_seconds_bucket{job="velov-api",handler="/v1/predict",method="POST",le="0.2"}[5m]))
+          / sum(rate(http_request_duration_seconds_count{job="velov-api",handler="/v1/predict",method="POST"}[5m]))
+      - alert: LatenceHorsSLO
+        expr: velov:latence_sli:ratio_rate5m < 0.95
+        for: 5m
+        annotations:
+          summary: Moins de 95 % des prédictions unitaires terminent en 200 ms
+      - alert: Erreurs5xx
+        expr: |
+          (sum(rate(http_requests_total{job="velov-api",status="5xx"}[5m])) or vector(0))
+          / sum(rate(http_requests_total{job="velov-api"}[5m])) >= 0.01
+        for: 5m
+        annotations:
+          summary: Au moins 1 % des réponses HTTP sont en 5xx
+      - alert: ApiInjoignable
+        expr: up{job="velov-api"} == 0
+        for: 15s
+        annotations:
+          summary: Prometheus ne peut plus joindre l’API

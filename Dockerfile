@@ -14,9 +14,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
 
-RUN python -m velov.data --days 90 --stations 20 --out /tmp/velov_history.csv \
-    && python -m velov.train --data /tmp/velov_history.csv --out /app/models --version "${MODEL_VERSION}" \
-    && rm /tmp/velov_history.csv
+RUN python -m velov.data --days 90 --stations 20 --out /app/data/velov_history.csv \
+    && python -m velov.train --data /app/data/velov_history.csv --out /app/models --version "${MODEL_VERSION}"
 
 FROM python:3.12-slim AS runtime
 
@@ -35,6 +34,8 @@ RUN useradd --create-home --user-group appuser
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder --chown=appuser:appuser /app/src ./src
 COPY --from=builder --chown=appuser:appuser /app/models ./models
+
+COPY --from=builder --chown=appuser:appuser /app/data/velov_history.csv ./data/velov_history.csv
 
 USER appuser
 

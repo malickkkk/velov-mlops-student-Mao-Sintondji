@@ -1,0 +1,153 @@
+{
+  "uid": "velov-tp6",
+  "title": "Vélo’v · Exploitation",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Débit par route",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "velov-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (handler) (rate(http_requests_total{job=\"velov-api\",handler=~\"/v1/.*\"}[1m]))",
+          "legendFormat": "{{handler}}",
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Part des réponses 5xx",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "velov-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(http_requests_total{job=\"velov-api\",status=\"5xx\"}[5m])) or vector(0)) / sum(rate(http_requests_total{job=\"velov-api\"}[5m]))",
+          "legendFormat": "Réponses 5xx",
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "SLI de latence",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "velov-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "velov:latence_sli:ratio_rate5m",
+          "legendFormat": "Prédictions ≤ 200 ms",
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Modèle servi",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "velov-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "velov_model_info",
+          "legendFormat": "{{model_version}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "name"
+      }
+    }
+  ]
+}

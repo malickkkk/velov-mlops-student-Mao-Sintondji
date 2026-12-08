@@ -16,3 +16,8 @@ logs/
 
 # Secrets
 .env
+
+# Certificats générés pour le proxy local
+certs/
+
+.env.tp6-local

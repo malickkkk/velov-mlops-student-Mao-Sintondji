@@ -1,0 +1,3 @@
+Checking /etc/prometheus/alerts.yml
+  SUCCESS: 4 rules found
+

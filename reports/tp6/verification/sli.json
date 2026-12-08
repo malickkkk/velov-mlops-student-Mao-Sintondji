@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"velov:latence_sli:ratio_rate5m"},"value":[1796735057.805,"1"]}]}}

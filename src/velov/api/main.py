@@ -32,6 +32,8 @@ import numpy as np
 import pandas as pd
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
+from prometheus_client import Gauge
+from prometheus_fastapi_instrumentator import Instrumentator, metrics
 
 from velov.api.schemas import (
     BatchPredictionRequest,
@@ -44,6 +46,8 @@ from velov.train import METADATA_FILENAME, sha256_of
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("velov.api")
+
+MODEL_INFO = Gauge("velov_model_info", "Modèle Vélo’v chargé", ["model_version", "model_sha256"])
 
 # État du service, rempli au démarrage.
 STATE: dict = {
@@ -122,6 +126,9 @@ async def lifespan(app: FastAPI):
     model_dir = Path(os.getenv("MODEL_DIR", "models"))
     try:
         STATE["model"], STATE["metadata"] = load_model(model_dir)
+        MODEL_INFO.labels(
+            STATE["metadata"]["model_version"], STATE["metadata"]["artifact"]["sha256"]
+        ).set(1)
         logger.info("Modèle %s chargé depuis %s", STATE["metadata"]["model_version"], model_dir)
     except Exception:
         # Le process démarre quand même : /health répond, /ready signale le problème.
@@ -135,6 +142,7 @@ async def lifespan(app: FastAPI):
     yield
     if STATE["database"] is not None:
         STATE["database"].close()
+    MODEL_INFO.clear()
     STATE.update(model=None, metadata=None)
     STATE["database"] = None
 
@@ -145,6 +153,15 @@ app = FastAPI(
     description="Prédit le nombre de vélos disponibles dans 1 h, par station.",
     lifespan=lifespan,
 )
+
+
+
+Instrumentator(
+    excluded_handlers=["/metrics"],
+    should_ignore_untemplated=True,
+).add(metrics.default(
+    latency_lowr_buckets=(0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5),
+)).instrument(app).expose(app, include_in_schema=False)
 
 
 @app.middleware("http")

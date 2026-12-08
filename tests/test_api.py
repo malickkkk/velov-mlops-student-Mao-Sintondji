@@ -34,3 +34,11 @@ def test_predict_valid(client, valid_payload):
 def test_predict_rejects_bikes_above_capacity(client, valid_payload):
     r = client.post("/v1/predict", json={**valid_payload, "bikes_available": 25})
     assert r.status_code == 422
+
+
+def test_prometheus_exports_predict_bucket_and_model_version(client, valid_payload):
+    assert client.post("/v1/predict", json=valid_payload).status_code == 200
+    metrics = client.get("/metrics").text
+    assert 'http_request_duration_seconds_bucket{handler="/v1/predict",le="0.2",method="POST"}' in metrics
+    assert any(line.startswith("velov_model_info{") and 'model_version="0.0.0-test"' in line
+               for line in metrics.splitlines())

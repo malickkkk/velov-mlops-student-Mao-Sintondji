@@ -1,0 +1,71 @@
+{
+  "model_version": "1.0.0",
+  "model_sha256": "e0fc0cc3fda41c4d5364295db5269c1ac136c042fb10a072cc5c0e1f4ba6e792",
+  "start": "2026-09-05T22:00:00+00:00",
+  "end_exclusive": "2026-09-12T22:00:00+00:00",
+  "reference_rows": 6720,
+  "predictions": 3360,
+  "scored": 3360,
+  "mae_model": 1.4219255952380954,
+  "mae_persistence": 1.8053571428571429,
+  "mae_ratio": 0.7876145730300034,
+  "max_ratio": 1.0,
+  "performance_alert": false,
+  "drift": [
+    {
+      "id": "f59f10859e5be0893da15e915436acc3",
+      "metric_name": "ValueDrift(column=temperature,method=Wasserstein distance (normed),threshold=0.1)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "temperature",
+        "method": "Wasserstein distance (normed)",
+        "threshold": 0.1
+      },
+      "value": 4.193155522483316
+    },
+    {
+      "id": "9b602c24a498e88a12b02b52adff1b21",
+      "metric_name": "ValueDrift(column=bikes_available,method=Wasserstein distance (normed),threshold=0.1)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "bikes_available",
+        "method": "Wasserstein distance (normed)",
+        "threshold": 0.1
+      },
+      "value": 0.044761828857309394
+    },
+    {
+      "id": "5c962b86d23bb46fdbc1c02e93513433",
+      "metric_name": "ValueDrift(column=occupancy_rate,method=Wasserstein distance (normed),threshold=0.1)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "occupancy_rate",
+        "method": "Wasserstein distance (normed)",
+        "threshold": 0.1
+      },
+      "value": 0.052254353798302365
+    },
+    {
+      "id": "3b16ab087bd12796fb1d5f21049f3fe3",
+      "metric_name": "ValueDrift(column=predicted_bikes,method=Wasserstein distance (normed),threshold=0.1)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "predicted_bikes",
+        "method": "Wasserstein distance (normed)",
+        "threshold": 0.1
+      },
+      "value": 0.08155863625203201
+    },
+    {
+      "id": "61cbc569c3aca45122978e941f6cb3bc",
+      "metric_name": "ValueDrift(column=is_raining,method=Jensen-Shannon distance,threshold=0.1)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "is_raining",
+        "method": "Jensen-Shannon distance",
+        "threshold": 0.1
+      },
+      "value": 0.03651997308430377
+    }
+  ]
+}

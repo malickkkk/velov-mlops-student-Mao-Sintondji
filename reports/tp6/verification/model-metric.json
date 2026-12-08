@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"velov_model_info","instance":"api:8000","job":"velov-api","model_sha256":"e0fc0cc3fda41c4d5364295db5269c1ac136c042fb10a072cc5c0e1f4ba6e792","model_version":"1.0.0"},"value":[1796735057.828,"1"]}]}}

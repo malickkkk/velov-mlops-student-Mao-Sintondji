@@ -1,0 +1,1 @@
+Seuil forcé : 0.75 ratio : 0.7876145730300034 code retour : 1

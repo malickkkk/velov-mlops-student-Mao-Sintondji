@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"http_request_duration_seconds_bucket","handler":"/v1/predict","instance":"api:8000","job":"velov-api","le":"0.2","method":"POST"},"value":[1796735057.819,"6720"]}]}}

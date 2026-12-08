@@ -18,3 +18,9 @@ docs
 exercices
 README.md
 requirements-dev.txt
+
+certs/
+benchmarks/tp5/results/
+reports/
+
+.env.tp6-local

@@ -144,6 +144,36 @@ hors de `_predict` à forte charge.
 [Synthèse CSV](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/summary.csv) · [Graphique de charge](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/comparison.png) ·
 [Chronos par étape](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/stages.png) · [Résultats bruts](benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/raw)
 
+## TP6 — Exploitation et supervision
+
+La stack a été vérifiée le 8 décembre 2026 dans un projet Docker Desktop
+isolé sur macOS ARM64. Le [runbook](docs/runbook.md#8-exploitation-et-supervision-tp6)
+décrit la mise en service et les diagnostics à reproduire sur la VM.
+
+| Contrôle | Constat local |
+|---|---|
+| Proxy HTTPS | Redirection 301, rejet du certificat sans CA (curl 60), HTTP 200 avec la CA et HTTP 404 sur le chemin public des métriques |
+| API interne | Aucune publication du port 8000. HTTP 502 via le proxy pendant l’arrêt de l’API |
+| Prometheus | Cible `velov-api` à `UP`, seau `le="0.2"`, SLI de 100 % pendant la collecte du replay, alerte `ApiInjoignable` passée à `firing` |
+| Grafana | Quatre panneaux provisionnés dans le dossier `Velov` sur un volume neuf |
+| Suivi du modèle | 3 360 prédictions scorées par scénario, MAE du modèle de 1,316 vélo en semaine normale et de 1,422 à froid, contre 1,805 pour la persistance |
+
+Les captures de vérification incluent les [tests HTTPS](reports/tp6/verification/proxy.txt),
+la [cible Prometheus](reports/tp6/verification/targets.json), le [SLI](reports/tp6/verification/sli.json),
+l’[alerte déclenchée](reports/tp6/verification/alerts.json) et le [tableau chargé](reports/tp6/verification/grafana.json).
+![Tableau Grafana pendant le replay](reports/tp6/verification/grafana.png)
+
+[Capture de la cible Prometheus](reports/tp6/verification/targets.png) ·
+[Capture du rapport de dérive à froid](reports/tp6/verification/evidently-froid.png)
+
+La [model card](docs/model_card.md#8-monitoring-tp6) interprète les rapports Evidently.
+La [fiche d’extension](docs/extension.md) décrit le protocole à reprendre sur la VM.
+
+IA déclarée. Codex a aidé à adapter Compose, l’instrumentation, le moniteur
+et la documentation à partir du dépôt Vélo’v existant. Les résultats
+proviennent de requêtes HTTPS réelles dans Docker, de `promtool`, de pytest
+et d’un rapprochement PostgreSQL avec les observations synthétiques à H+1.
+
 ## Exigences du projet
 
 Le service doit respecter les exigences de [docs/exigences.md](docs/exigences.md), de S1 à S9.
