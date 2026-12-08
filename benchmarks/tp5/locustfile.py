@@ -66,6 +66,11 @@ def record_requests(environment, **kwargs):
 class VelovPredictionUser(HttpUser):
     wait_time = constant(0.5)
 
+    def on_start(self) -> None:
+        ca_bundle = os.getenv("VELOV_CA_BUNDLE")
+        if ca_bundle:
+            self.client.verify = ca_bundle
+
     @task
     def predict(self) -> None:
         context = {"steady": measurement_started is not None}

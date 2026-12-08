@@ -5,8 +5,7 @@ issue de notre tag `tp6`. Les commandes ci-dessous décrivent la suite
 du TP. L’API accepte `MODEL_URI=s3://<bucket>/<préfixe>` et conserve
 `MODEL_DIR` pour le chargement local. Elle télécharge les métadonnées et
 l’artefact référencé, puis vérifie son SHA-256 avant de le charger.
-L’export du champion depuis notre registre reste à intégrer avant le
-déploiement AWS.
+Le chargement S3 a été vérifié avec l’image amd64 publiée à l’étape 1.
 
 Gabarits fournis : chaque `${VARIABLE}` est remplacée au moment de l'utiliser, jamais dans le
 fichier commité (il ne doit contenir ni identifiant de compte ni clé).
@@ -37,24 +36,60 @@ Un compte créé avec « Sign up for AWS (new) » a une région imposée (Europe
 aucune autre n'est utilisable. Mettre cette région dans `deploy/env.sh` ; toutes les commandes du
 TP la reprennent. Un compte « advanced » garde `eu-west-3`.
 
-## Étape 2 : exporter le champion
+## Étape 2 · Exporter le champion
 
-L'API charge un dossier `model.joblib` + `metadata.json` (empreinte vérifiée), le même que
-`velov.export` produit depuis S4. On dépose ce dossier sur S3, et `MODEL_URI` le désigne.
-Le workflow de référence ci-dessous suppose que le module `velov.export`
-est disponible. Cet export reste à adapter à notre registre MLflow.
+Le registre dédié `velov-tp7-mlflow-b02` tourne sur la VM, avec une interface
+liée à `127.0.0.1:15007`. Le registre précédent avait zéro version.
+L’artefact Vélo’v déjà testé sur la VM au TP6 a donc été enregistré dans le
+nouveau registre. Le script de validation du projet a accepté sa MAE, son
+avantage sur la persistance et sa traçabilité. La version **1** de
+`velov-availability` porte l’alias **champion**. La version applicative du
+modèle reste `1.0.0`.
+
+Depuis un terminal avec MLflow installé et accès au serveur dédié, le script
+d’export récupère le paquet du run et le format natif du registre. Il
+contrôle l’empreinte du modèle avant d’écrire le dossier de sortie.
 
 ```bash
-# sur la VM, MLFLOW_TRACKING_URI positionnée
-python -m velov.export --alias champion --out export/champion
-# sur le poste
-scp -r vm:~/velov-mlops/export/champion export/
-export MODEL_VERSION=$(python -c "import json; print(json.load(open('export/champion/metadata.json'))['registry']['version'])")
-aws s3 sync export/champion s3://velov-models-$B/models/v$MODEL_VERSION/
-MODEL_URI=s3://velov-models-$B/models/v$MODEL_VERSION uvicorn velov.api.main:app
+PYTHONPATH=src python scripts/export_champion.py --out models/tp7-cloud/champion
 ```
 
-Reporter `MODEL_VERSION` dans `deploy/env.sh`.
+Le préfixe de publication est `s3://velov-models-b02/models/v1/`. Il
+contient le fichier `MLmodel`, le modèle natif MLflow et les fichiers
+`model.joblib` et `metadata.json` que l’API utilise. Le préfixe est privé.
+Sur le poste, `deploy/env.sh` renseigne `MODEL_VERSION` et `MODEL_URI` après
+la vérification du chargement. La définition ECS reconstruit le même
+préfixe depuis `B` et `MODEL_VERSION`.
+
+Vérification depuis le Mac avec le tag d’image `e98cb52` et le préfixe
+ci-dessus. `/ready` a répondu HTTP 200, `/v1/model` a renvoyé
+`registry.version=1` avec l’alias `champion` et une requête pour la station 3
+a produit une prédiction de 11,33 vélos à H+1.
+
+## Étape 3 · Service ECS Fargate
+
+Le service `api` du cluster `velov-b02` tourne dans la région
+`eu-north-1`. La définition `velov-api-b02:1` utilise l’image du TP7, le
+préfixe S3 du champion et une tâche x86 de 0,5 vCPU et 1 Gio. Le rôle
+`velov-exec-b02` accède à ECR et aux journaux. Le rôle `velov-task-b02`
+lit les modèles du bucket. Les journaux `/velov/b02` sont conservés sept jours.
+
+Le groupe de sécurité limite TCP 8000 à l’adresse IPv4 publique du poste
+de test, en `/32`. L’adresse publique de la tâche peut changer lors d’un
+redémarrage. Pour la retrouver depuis le poste autorisé :
+
+```bash
+source deploy/env.sh
+IP="$(bash scripts/task_ip.sh)"
+curl --fail "http://$IP:8000/ready"
+curl --fail "http://$IP:8000/v1/model"
+```
+
+Validation depuis le Mac : déploiement ECS stabilisé à une tâche,
+`/ready` et `/v1/model` en HTTP 200, champion v1 confirmé, prédiction de
+11,33 vélos à H+1 pour la station 3 et flux CloudWatch présent. La tâche
+Fargate fonctionne avec la persistance PostgreSQL désactivée. Cette
+différence compte pour la comparaison avec le benchmark du TP5.
 
 ## Fin de séance et teardown
 

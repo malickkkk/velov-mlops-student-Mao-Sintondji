@@ -1,0 +1,38 @@
+[
+  {
+    "config": "Fargate",
+    "requests": 1947,
+    "errors": 0,
+    "seconds": 115.672,
+    "rps": 16.832,
+    "p95_ms": 145.167,
+    "p95_predict_ms": 39.507,
+    "p95_persistence_ms": 0.005,
+    "p95_outside_ms": 120.659,
+    "success_lt_200_pct": 99.2809
+  },
+  {
+    "config": "VM Proxmox",
+    "requests": 1291,
+    "errors": 0,
+    "seconds": 115.768,
+    "rps": 11.152,
+    "p95_ms": 666.244,
+    "p95_predict_ms": 309.065,
+    "p95_persistence_ms": 105.835,
+    "p95_outside_ms": 448.918,
+    "success_lt_200_pct": 25.0968
+  },
+  {
+    "config": "TP5 Docker Desktop",
+    "requests": 1110,
+    "errors": 0,
+    "seconds": 60.765,
+    "rps": 18.267,
+    "p95_ms": 70.508,
+    "p95_predict_ms": 52.806,
+    "p95_persistence_ms": 4.02,
+    "p95_outside_ms": 35.658,
+    "success_lt_200_pct": 100.0
+  }
+]
