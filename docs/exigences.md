@@ -19,8 +19,8 @@ qui dit oui ou non.
 | EX-09 | Un autre binôme peut exploiter le service avec le README et le runbook | Revue croisée : démarrer, vérifier la santé, arrêter, diagnostiquer `/ready` en 503 | S2, S9 |
 | EX-22 | Estimer et documenter les coûts du déploiement cloud | Rapport des hypothèses et mesures dans `docs/couts.md` | TERMINÉ pour les mesures TP7 historiques; à réévaluer si l'architecture change |
 | EX-23* | Aucun secret réel dans le dépôt ou l'image | Gitleaks sur tout l'historique, chemins suivis et historique Docker | TERMINÉ pour les contrôles exécutés : aucun résultat Gitleaks sur les 11 commits et fichiers courants; build amd64 et historique inspectés sans clé API intégrée |
-| EX-24* | Protéger les routes métier par clé API sans bloquer les contrôles de santé | Tests 401/200 sur les routes métier et accès anonyme à `/health` et `/ready` | PARTIELLEMENT TERMINÉ : tests, conteneur local et Locust authentifié réussis; VM/AWS et mesure de performance complète restent à faire |
-| EX-25* | Limiter les permissions cloud et protéger les modèles/clefs | Revue des politiques, simulation IAM, vérification de l'injection Secrets Manager et du transport TLS | PARTIELLEMENT TERMINÉ : gabarits revus statiquement; simulations et validations AWS en attente |
+| EX-24* | Protéger les routes métier par clé API sans bloquer les contrôles de santé | Tests 401/200 sur les routes métier et accès anonyme à `/health` et `/ready` | Matrice réussie en local et sur ECS, benchmark AWS sans échec. Validation HTTPS sur la VM en attente. Voir [l’audit TP8](audit_tp8.md). |
+| EX-25* | Limiter les permissions cloud et protéger les modèles/clefs | Revue des politiques, simulation IAM, vérification de l'injection Secrets Manager et du transport TLS | Lecture réelle S3, injection ECS et politique TLS du bucket vérifiées. Refus d’écriture et de suppression observés dans le simulateur. Voir [l’audit TP8](audit_tp8.md). |
 
 ## Conventions associées
 

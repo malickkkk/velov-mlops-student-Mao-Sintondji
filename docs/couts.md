@@ -87,4 +87,9 @@ des journaux encore dans leur période de rétention. [Estimation nominale AWS P
 Le service ECS reste défini. AWS a confirmé **0 tâche désirée, 0 active et
 0 en attente**. Les frais de calcul et d’IPv4 de cette tâche cessent après
 son arrêt. ECR, S3 et les journaux sont conservés pour le TP8.
+
+Après les tests TP8 du 10 décembre 2026, ECS a confirmé zéro tâche avant
+le teardown. Les contrôles directs après suppression confirment l’absence
+du stockage ECR et S3, du groupe CloudWatch et du secret dédiés.
+Voir [l’inventaire et les preuves](audit_tp8.md#preuve-du-teardown-du-10-décembre-2026).
 [État de fin relevé via ECS](../reports/tp7/fargate-stop.json) · [ADR de déploiement](adr/0003-deploiement-cloud.md)

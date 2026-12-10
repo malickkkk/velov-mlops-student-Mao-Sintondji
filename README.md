@@ -196,7 +196,12 @@ et d’un rapprochement PostgreSQL avec les observations synthétiques à H+1.
 Pour le TP8, Copilot a aidé à auditer le dépôt et à préparer l'authentification
 par clé API, les tests, les gabarits de secrets et la documentation. Les
 résultats locaux et les opérations non vérifiées sur VM/AWS sont distingués
-dans [l'audit TP8](docs/audit_tp8.md).
+dans [l'audit TP8](docs/audit_tp8.md). Sur ECS, les cinq routes ont donné
+les codes attendus avec les trois états de clé. Le champion a été rechargé
+depuis S3 après redéploiement et Locust a exécuté 205 prédictions sans échec
+via Session Manager. Le service a été ramené à zéro tâche après les tests,
+puis les ressources dédiées ont été supprimées. Les contrôles directs et
+l’état de l’index de tags sont consignés dans l’audit.
 
 ## Exigences du projet
 
