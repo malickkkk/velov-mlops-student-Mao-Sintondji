@@ -1,6 +1,6 @@
 # ADR 0004 · Sécuriser l'API Vélo'v
 
-- Statut : adopté et vérifié sur ECS Fargate. Validation HTTPS sur la VM en attente. Voir [l’audit TP8](../audit_tp8.md).
+- Statut : adopté et vérifié sur ECS Fargate et sur la VM via HTTPS. Voir [l’audit TP8](../audit_tp8.md).
 - Date : 10 décembre 2026
 - Périmètre : authentification des routes métier et gestion des secrets
 

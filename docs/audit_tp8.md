@@ -3,8 +3,8 @@
 ## Périmètre
 
 Ce document couvre la préparation locale du TP8 et l’inventaire AWS en
-lecture seule du 10 décembre 2026, les tests Fargate et le teardown dédié.
-Aucune tentative de connexion à la VM n’a été faite.
+lecture seule du 10 décembre 2026, les tests Fargate, le teardown dédié
+et la validation HTTPS sur la VM.
 
 ## État de départ observé
 
@@ -71,15 +71,24 @@ de secrets. En cas de nouvelle fuite, ne pas l'imprimer, la copier ni réécrire
 l'historique sans accord; noter uniquement le chemin et le commit, puis
 révoquer ou renouveler le secret concerné.
 
-## À reprendre lorsque la VM sera disponible
+## Validation HTTPS sur la VM
 
-1. Déployer l'API avec une nouvelle `API_KEY` présente uniquement dans le `.env`
-   protégé de la VM.
-2. Vérifier `/health` et `/ready` sans clé.
-3. Vérifier 401 sans clé et avec une mauvaise clé, puis 200 avec la bonne clé
-   sur les trois routes métier via HTTPS.
-4. Adapter le scénario Locust et refaire une mesure avec authentification.
-5. Vérifier que les journaux n'incluent pas la valeur de la clé.
+Le 10 décembre 2026, le projet Compose `velov-tp6-malick` a été mis à jour
+sur le commit `4d22590`. Seul le conteneur API a été recréé. La clé a été
+générée sur la VM et son fichier `.env` est protégé en mode `0600`. La
+matrice suivante a été exécutée via le proxy Nginx avec validation du
+certificat. Les valeurs sont le statut HTTP et la latence en millisecondes.
+
+| Route | Sans clé | Mauvaise clé | Clé injectée |
+|---|---:|---:|---:|
+| `/health` | 200 · 14,91 | 200 · 13,19 | 200 · 12,78 |
+| `/ready` | 200 · 12,47 | 200 · 13,06 | 200 · 12,66 |
+| `/v1/model` | 401 · 13,85 | 401 · 12,63 | 200 · 13,27 |
+| `/v1/predict` | 401 · 14,16 | 401 · 14,71 | 200 · 187,53 |
+| `/v1/predict/batch` | 401 · 15,43 | 401 · 13,95 | 200 · 49,79 |
+
+Le registre MLflow en direct a renvoyé `velov-availability`, alias
+`champion`, version `1`, run `f0beb7a5697f489ca8a5333f2a338582`.
 
 ## À reprendre lorsque AWS sera disponible
 
@@ -251,6 +260,13 @@ par l’index de tags reste partielle. La dernière lecture renvoyait
 sept références ECS, dont trois tâches historiques, le service et le
 cluster inactifs et les deux révisions en cours de suppression. La
 capture Tag Editor vide demandée par le cours reste à obtenir.
+
+Le service est `INACTIVE`, son déploiement résiduel indique zéro tâche
+active et aucun task set n’est présent. AWS indique que la suppression des
+révisions peut prendre jusqu’à 24 heures après le retrait d’un déploiement
+ou d’un task set. Les sorties directes ci-dessus documentent l’état pendant
+ce délai. Les tags sont conservés comme preuve du périmètre d’origine.
+[Délais de suppression documentés par AWS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-definition-state.html).
 
 ## Plan de teardown initial
 
