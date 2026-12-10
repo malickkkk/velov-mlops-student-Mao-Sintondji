@@ -67,6 +67,11 @@ class VelovPredictionUser(HttpUser):
     wait_time = constant(0.5)
 
     def on_start(self) -> None:
+        api_key = os.getenv("VELOV_API_KEY") or os.getenv("API_KEY")
+        if not api_key:
+            raise RuntimeError("Définir VELOV_API_KEY pour envoyer les requêtes Locust")
+        self.client.headers.update({"X-API-Key": api_key})
+
         ca_bundle = os.getenv("VELOV_CA_BUNDLE")
         if ca_bundle:
             self.client.verify = ca_bundle

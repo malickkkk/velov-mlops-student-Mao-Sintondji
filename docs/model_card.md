@@ -33,7 +33,16 @@
 
 ## 6. Risques et limites
 - Dérive attendue (saisonnalité, travaux, nouvelles stations) :
-- Données personnelles : oui / non, justification :
+- Données personnelles : les données générées par le simulateur du dépôt
+  contiennent des identifiants de station, des timestamps, la capacité, la
+  disponibilité et des variables météo. Le schéma examiné ne contient ni
+  identifiant d'abonné ni donnée de trajet; ces observations synthétiques ne
+  décrivent pas des personnes. Cette conclusion ne couvre pas des fichiers
+  locaux non suivis, une source externe non documentée ou de futures données.
+- Si des données de trajets ou d'abonnés entraient dans le pipeline, suspendre
+  l'ingestion jusqu'à l'examen de leur provenance, de la nécessité des champs,
+  de la minimisation/pseudonymisation, des accès et de la durée de conservation;
+  demander une validation vie privée/juridique adaptée avant tout entraînement.
 
 ## 7. Exploitation
 - Latence cible :

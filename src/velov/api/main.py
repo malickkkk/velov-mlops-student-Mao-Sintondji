@@ -34,7 +34,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import psycopg
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from prometheus_client import Gauge
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
 
@@ -44,6 +44,7 @@ from velov.api.schemas import (
     PredictionRequest,
     PredictionResponse,
 )
+from velov.api.security import require_api_key
 from velov.features import FEATURES, add_features
 from velov.train import METADATA_FILENAME, sha256_of
 
@@ -216,7 +217,7 @@ def ready() -> dict:
     return {"status": "ready", "model_version": STATE["metadata"]["model_version"]}
 
 
-@app.get("/v1/model", tags=["model"])
+@app.get("/v1/model", tags=["model"], dependencies=[Depends(require_api_key)])
 def model_info() -> dict:
     if STATE["metadata"] is None:
         raise HTTPException(status_code=503, detail="Modèle non chargé")
@@ -313,7 +314,12 @@ def _predict(
     return predictions
 
 
-@app.post("/v1/predict", response_model=PredictionResponse, tags=["model"])
+@app.post(
+    "/v1/predict",
+    response_model=PredictionResponse,
+    tags=["model"],
+    dependencies=[Depends(require_api_key)],
+)
 def predict(payload: PredictionRequest, response: Response) -> PredictionResponse:
     timings: dict[str, float] = {}
     prediction = _predict([payload], timings)[0]
@@ -321,7 +327,12 @@ def predict(payload: PredictionRequest, response: Response) -> PredictionRespons
     return prediction
 
 
-@app.post("/v1/predict/batch", response_model=BatchPredictionResponse, tags=["model"])
+@app.post(
+    "/v1/predict/batch",
+    response_model=BatchPredictionResponse,
+    tags=["model"],
+    dependencies=[Depends(require_api_key)],
+)
 def predict_batch(payload: BatchPredictionRequest, response: Response) -> BatchPredictionResponse:
     timings: dict[str, float] = {}
     predictions = _predict(payload.items, timings)

@@ -69,6 +69,7 @@ services:
     cpus: ${API_CPUS:-1.0}
     environment:
       DATABASE_URL: postgresql+psycopg://velov:${POSTGRES_PASSWORD:-secret}@db:5432/velov
+      API_KEY: ${API_KEY:?Set API_KEY in .env or the environment}
       OMP_NUM_THREADS: ${API_OMP_THREADS:-1}
       OPENBLAS_NUM_THREADS: ${API_BLAS_THREADS:-1}
     command:

@@ -2,6 +2,11 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ -z "${API_KEY:-}" ]]; then
+  printf 'Définir API_KEY dans l’environnement avant le benchmark.\n' >&2
+  exit 1
+fi
+export VELOV_API_KEY="$API_KEY"
 docker_context="${TP5_DOCKER_CONTEXT:-$(docker context show)}"
 endpoint="$(docker context inspect "$docker_context" --format '{{.Endpoints.docker.Host}}')"
 case "$endpoint" in
@@ -106,9 +111,12 @@ for workers in $(seq 1 "$max_workers"); do
   wait_until_ready
   "${DOCKER[@]}" inspect --format 'image={{.Image}} cpus_nano={{.HostConfig.NanoCpus}} command={{json .Config.Cmd}}' \
     "$("${COMPOSE[@]}" ps -q api)" >> "$results/environment.txt"
-  curl --fail --silent --show-error "http://127.0.0.1:${API_HOST_PORT}/v1/model" > "$results/model.json"
+  printf 'header = "X-API-Key: %s"\n' "$API_KEY" | \
+    curl --config - --fail --silent --show-error \
+      "http://127.0.0.1:${API_HOST_PORT}/v1/model" > "$results/model.json"
   for _ in $(seq 1 20); do
-    curl --fail --silent --show-error --max-time 10 -H 'Content-Type: application/json' \
+    printf 'header = "X-API-Key: %s"\nheader = "Content-Type: application/json"\n' "$API_KEY" | \
+      curl --config - --fail --silent --show-error --max-time 10 \
       -d '{"station_id":3,"timestamp":"2026-10-06T08:00:00+02:00","capacity":20,"bikes_available":12,"temperature":14.5,"is_raining":false}' \
       "http://127.0.0.1:${API_HOST_PORT}/v1/predict" >/dev/null
   done

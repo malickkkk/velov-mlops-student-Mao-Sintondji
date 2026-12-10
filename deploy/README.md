@@ -15,7 +15,7 @@ fichier commité (il ne doit contenir ni identifiant de compte ni clé).
 | `env.sh.example` | variables du binôme, à copier en `deploy/env.sh` (ignoré par git) |
 | `ecs/trust.json` | qui peut endosser les rôles : le service `ecs-tasks.amazonaws.com` |
 | `ecs/task-policy.json` | rôle de tâche : lire `models/` dans votre bucket, rien d'autre |
-| `ecs/taskdef.json` | définition de tâche Fargate : 0,5 vCPU / 1 Go, deux rôles, `MODEL_URI`, journaux |
+| `ecs/taskdef.json` | définition de tâche Fargate : 0,5 vCPU / 1 Go, deux rôles, `MODEL_URI`, `API_KEY` depuis Secrets Manager, journaux |
 | `ecs/secret-policy.json` | TP8 : rôle d'exécution, lecture des secrets `velov/<B>/*` |
 | `s3/bucket-policy.json` | TP8 : refuse tout accès au bucket hors TLS |
 
@@ -64,7 +64,8 @@ préfixe depuis `B` et `MODEL_VERSION`.
 Vérification depuis le Mac avec le tag d’image `e98cb52` et le préfixe
 ci-dessus. `/ready` a répondu HTTP 200, `/v1/model` a renvoyé
 `registry.version=1` avec l’alias `champion` et une requête pour la station 3
-a produit une prédiction de 11,33 vélos à H+1.
+a produit une prédiction de 11,33 vélos à H+1. Ces résultats sont historiques,
+antérieurs à l'authentification TP8.
 
 ## Étape 3 · Service ECS Fargate
 
@@ -82,8 +83,13 @@ redémarrage. Pour la retrouver depuis le poste autorisé :
 source deploy/env.sh
 IP="$(bash scripts/task_ip.sh)"
 curl --fail "http://$IP:8000/ready"
-curl --fail "http://$IP:8000/v1/model"
+curl --fail -H "X-API-Key: ${VELOV_API_KEY:?Charger la clé dans l'environnement local sécurisé}" \
+  "http://$IP:8000/v1/model"
 ```
+
+Ne pas placer la clé dans `deploy/env.sh`, une ligne de commande AWS ou un
+fichier suivi par Git. Cette commande est une procédure future; elle n'a pas
+été exécutée dans le travail local TP8.
 
 Validation depuis le Mac : déploiement ECS stabilisé à une tâche,
 `/ready` et `/v1/model` en HTTP 200, champion v1 confirmé, prédiction de
@@ -96,3 +102,13 @@ différence compte pour la comparaison avec le benchmark du TP5.
 - Fin du TP7 : `aws ecs update-service --cluster velov-$B --service api --desired-count 0`.
 - Le nettoyage complet des ressources est prévu à la fin du TP8.
 - `./scripts/task_ip.sh` donne l'IP publique de la tâche en cours.
+
+### Préparation TP8 : clé API
+
+La définition de tâche référence `API_KEY_SECRET_ARN` dans son champ `secrets`;
+elle ne contient pas la valeur de la clé. Le rôle d'exécution doit recevoir la
+politique `ecs/secret-policy.json`. `deploy/env.sh.example` ne contient qu'un
+emplacement vide pour l'ARN à configurer localement. Ces fichiers sont des
+gabarits : l'injection n'a pas été testée sur AWS. Une fois la VM et AWS
+accessibles, vérifier l'injection, les réponses 401/200 et la procédure de
+rotation sans écrire la clé dans les journaux.

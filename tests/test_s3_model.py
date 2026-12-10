@@ -12,7 +12,7 @@ from velov.api.main import app
 
 
 @pytest.mark.parametrize("corrupt", [False, True])
-def test_serves_s3_model_after_checksum_verification(monkeypatch, model_dir, valid_payload, corrupt):
+def test_serves_s3_model_after_checksum_verification(monkeypatch, model_dir, valid_payload, api_key, corrupt):
     metadata = json.loads((model_dir / "metadata.json").read_text())
     filename = metadata["artifact"]["file"]
     downloads = []
@@ -29,6 +29,7 @@ def test_serves_s3_model_after_checksum_verification(monkeypatch, model_dir, val
     monkeypatch.setattr(boto3, "client", lambda service: S3())
     monkeypatch.setenv("MODEL_URI", "s3://velov-models-example/models/v1/")
     monkeypatch.setenv("MODEL_DIR", str(model_dir))
+    monkeypatch.setenv("API_KEY", api_key)
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
     with TestClient(app) as client:
@@ -38,4 +39,8 @@ def test_serves_s3_model_after_checksum_verification(monkeypatch, model_dir, val
             assert client.get("/ready").status_code == 503
         else:
             assert client.get("/ready").json()["model_version"] == metadata["model_version"]
-            assert client.post("/v1/predict", json=valid_payload).status_code == 200
+            assert client.post(
+                "/v1/predict",
+                json=valid_payload,
+                headers={"X-API-Key": api_key},
+            ).status_code == 200

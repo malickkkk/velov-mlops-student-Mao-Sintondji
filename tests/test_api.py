@@ -13,8 +13,8 @@ import json
 from datetime import UTC, datetime
 
 
-def test_predict_valid(client, valid_payload):
-    r = client.post("/v1/predict", json=valid_payload)
+def test_predict_valid(client, valid_payload, api_key):
+    r = client.post("/v1/predict", json=valid_payload, headers={"X-API-Key": api_key})
     assert r.status_code == 200
     # 8 h à Lyon (+02:00) + 1 h = 7 h UTC, quel que soit le fuseau dans lequel l'API répond
     target = datetime.fromisoformat(r.json()["target_timestamp"])
@@ -31,14 +31,66 @@ def test_predict_valid(client, valid_payload):
     assert all(value >= 0 for value in timings.values())
 
 
-def test_predict_rejects_bikes_above_capacity(client, valid_payload):
-    r = client.post("/v1/predict", json={**valid_payload, "bikes_available": 25})
+def test_predict_rejects_bikes_above_capacity(client, valid_payload, api_key):
+    r = client.post(
+        "/v1/predict",
+        json={**valid_payload, "bikes_available": 25},
+        headers={"X-API-Key": api_key},
+    )
     assert r.status_code == 422
 
 
-def test_prometheus_exports_predict_bucket_and_model_version(client, valid_payload):
-    assert client.post("/v1/predict", json=valid_payload).status_code == 200
+def test_prometheus_exports_predict_bucket_and_model_version(client, valid_payload, api_key):
+    assert client.post(
+        "/v1/predict",
+        json=valid_payload,
+        headers={"X-API-Key": api_key},
+    ).status_code == 200
     metrics = client.get("/metrics").text
     assert 'http_request_duration_seconds_bucket{handler="/v1/predict",le="0.2",method="POST"}' in metrics
     assert any(line.startswith("velov_model_info{") and 'model_version="0.0.0-test"' in line
                for line in metrics.splitlines())
+
+
+def test_health_and_ready_are_public(client):
+    assert client.get("/health").status_code == 200
+    assert client.get("/ready").status_code == 200
+
+
+def test_predict_rejects_missing_api_key(client, valid_payload):
+    response = client.post("/v1/predict", json=valid_payload)
+    assert response.status_code == 401
+
+
+def test_predict_rejects_incorrect_api_key(client, valid_payload):
+    response = client.post(
+        "/v1/predict",
+        json=valid_payload,
+        headers={"X-API-Key": "wrong-test-key"},
+    )
+    assert response.status_code == 401
+
+
+def test_model_and_batch_routes_require_api_key(client, valid_payload, api_key):
+    assert client.get("/v1/model").status_code == 401
+    assert client.post("/v1/predict/batch", json={"items": [valid_payload]}).status_code == 401
+
+    headers = {"X-API-Key": api_key}
+    assert client.get("/v1/model", headers=headers).status_code == 200
+    response = client.post(
+        "/v1/predict/batch",
+        json={"items": [valid_payload]},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert len(response.json()["predictions"]) == 1
+
+
+def test_predict_fails_closed_when_api_key_is_unconfigured(client, monkeypatch, valid_payload, api_key):
+    monkeypatch.delenv("API_KEY")
+    response = client.post(
+        "/v1/predict",
+        json=valid_payload,
+        headers={"X-API-Key": api_key},
+    )
+    assert response.status_code == 503

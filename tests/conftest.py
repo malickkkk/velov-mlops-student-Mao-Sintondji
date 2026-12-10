@@ -22,8 +22,14 @@ def model_dir(tmp_path_factory) -> Path:
 
 
 @pytest.fixture
-def client(model_dir, monkeypatch):
+def api_key() -> str:
+    return "test-only-velov-api-key"
+
+
+@pytest.fixture
+def client(model_dir, monkeypatch, api_key):
     monkeypatch.setenv("MODEL_DIR", str(model_dir))
+    monkeypatch.setenv("API_KEY", api_key)
     monkeypatch.delenv("MODEL_URI", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     from velov.api.main import app

@@ -2,6 +2,10 @@
 
 Binôme b02 · Stockholm (`eu-north-1`) · Mesures du 8 décembre 2026
 
+Les mesures ci-dessous sont celles du TP7, antérieures à l'ajout de la clé API.
+Elles restent des données historiques et ne constituent pas une mesure de
+performance de l'API après authentification.
+
 ## Mesure
 
 Locust 2.48.0 a envoyé des prédictions unitaires depuis le Mac, avec
@@ -11,6 +15,8 @@ d’exécution et 0,5 s de pause entre réponses et nouvelles demandes.
 ```bash
 source deploy/env.sh
 IP="$(bash scripts/task_ip.sh)"
+# Charger VELOV_API_KEY depuis un gestionnaire local sécurisé, sans l'afficher.
+: "${VELOV_API_KEY:?Définir VELOV_API_KEY dans l'environnement}"
 TP5_REQUESTS_CSV=reports/tp7/cloud_requests.csv .venv/bin/python -m locust \
   -f benchmarks/tp5/locustfile.py --headless -u 10 -r 2 -t 2m \
   --host "http://$IP:8000" --csv reports/tp7/cloud --csv-full-history

@@ -12,6 +12,9 @@
   et le volume Docker `pgdata`.
 
 ## 2. Démarrer / arrêter
+Avant le démarrage, configurer `API_KEY` dans le `.env` local (voir le
+démarrage rapide du README); Compose refuse une valeur absente ou vide.
+
 ```bash
 # depuis la racine du dépôt
 MODEL_VERSION=1.0.0 \
@@ -26,15 +29,31 @@ docker compose restart api
 ```
 
 ## 3. Vérifier que tout va bien
+Les routes métier exigent `API_KEY`. Charger la configuration locale sans
+afficher sa valeur :
+
+```bash
+set -a
+. ./.env
+set +a
+```
+
 | Vérification | Commande | Résultat attendu |
 |---|---|---|
 | Le process répond | `curl -s http://<hôte>:8000/health` | `{"status":"ok"}` |
 | Le modèle est chargé | `curl -s http://<hôte>:8000/ready` | HTTP 200 + version |
-| Une prédiction fonctionne | `curl -X POST http://<hôte>:8000/v1/predict -H "Content-Type: application/json" -d '{"station_id":3,"timestamp":"2026-10-06T08:00:00+02:00","capacity":20,"bikes_available":12,"temperature":14.5,"is_raining":false}'` | HTTP 200 + `model_version` |
+| Une prédiction fonctionne | `curl -X POST http://<hôte>:8000/v1/predict -H "X-API-Key: ${API_KEY}" -H "Content-Type: application/json" -d '{"station_id":3,"timestamp":"2026-10-06T08:00:00+02:00","capacity":20,"bikes_available":12,"temperature":14.5,"is_raining":false}'` | HTTP 200 + `model_version` |
 | La prédiction est en base | `docker compose exec db psql -U velov -d velov -c "SELECT COUNT(*) FROM predictions;"` | compteur supérieur à zéro après un appel |
 
 Les logs sont consultables avec `docker compose logs -f api` et
 `docker compose logs -f db`.
+
+Sans en-tête ou avec une clé incorrecte, les routes `/v1/model`,
+`/v1/predict` et `/v1/predict/batch` répondent 401. Si `API_KEY` n'est pas
+configurée côté serveur, ces routes échouent de manière fermée avec 503.
+`/health` et `/ready` restent publics. `/metrics` n'est pas protégé par la clé
+API; il doit rester restreint au réseau de supervision, et le proxy Nginx de la
+stack monitoring le masque.
 
 ## 4. Incidents connus
 | Symptôme | Cause probable | Diagnostic | Action |
@@ -42,6 +61,8 @@ Les logs sont consultables avec `docker compose logs -f api` et
 | `/ready` renvoie 503 | Modèle absent ou empreinte invalide | `docker compose logs api` | Reconstruire l'image avec `docker compose build --no-cache` |
 | Le conteneur redémarre en boucle | Erreur de démarrage ou healthcheck en échec | `docker compose ps` puis `docker compose logs api` | Corriger l'erreur affichée puis reconstruire |
 | Latence élevée | Base indisponible ou charge importante | `docker compose logs api db` | Vérifier `docker compose ps` et la santé PostgreSQL |
+| Requêtes métier en 401 | En-tête absent ou clé incorrecte | Vérifier que le client envoie `X-API-Key`; ne jamais copier la clé dans les logs | Corriger la configuration du client |
+| Requêtes métier en 503 | `API_KEY` absente côté serveur | Vérifier la variable dans l'environnement du conteneur, sans afficher sa valeur | Configurer la clé puis redémarrer l'API |
 
 ## 5. Déployer une nouvelle version du modèle
 1. Construire et démarrer avec une nouvelle version et le SHA du commit :
@@ -156,6 +177,12 @@ une charge synthétique de prédictions unitaires et avec une persistance locale
 [Relevés de ressources](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/resources) · [Métadonnées du modèle](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/model.json) ·
 [Environnement de mesure](../benchmarks/tp5/results/run-20261208T115057Z-g4GCUM/environment.txt)
 
+Depuis l'ajout de l'authentification, le scénario Locust lit la clé depuis
+`VELOV_API_KEY` (ou `API_KEY`) et l'envoie dans `X-API-Key`. Ne pas passer de
+clé en argument de commande ni la committer. Les mesures TP5/TP7 archivées
+avant l'authentification sont historiques et ne mesurent pas son éventuel
+surcoût.
+
 ## 8. Exploitation et supervision (TP6)
 
 ### Démarrer la stack
@@ -254,3 +281,40 @@ l’erreur du modèle. Le rapport Evidently compare les distributions. Le
 ratio de MAE déclenche une alerte à partir de 1, avec un code de sortie 1.
 Vérifier `summary.json` et les erreurs par station avant toute décision de
 réentraînement.
+
+## 9. Incident : clé API divulguée
+
+### Symptôme
+
+Un accès inattendu, une clé copiée dans un ticket ou un journal, ou une valeur
+réelle de `API_KEY` trouvée dans le dépôt. Ne jamais recopier la clé dans le
+rapport d'incident.
+
+### Diagnostic
+
+- Déterminer le périmètre et la période de divulgation sans afficher la valeur.
+- Vérifier les journaux d'accès disponibles et les changements récents de
+  configuration.
+- Si la clé apparaît dans Git, noter le chemin et le commit, révoquer la clé et
+  traiter l'historique selon la procédure de l'équipe; ne pas le réécrire sans
+  accord.
+
+### Action et vérification sur la VM
+
+1. Générer une nouvelle clé hors dépôt et remplacer `API_KEY` dans le `.env`
+   protégé de la VM.
+2. Redémarrer ou redéployer l'API avec la procédure existante.
+3. Vérifier que l'ancienne clé reçoit 401 et que la nouvelle reçoit 200 pour
+   une route métier; `/health` et `/ready` doivent rester accessibles.
+4. Vérifier les journaux sans y inscrire les clés.
+
+### Action et vérification sur AWS (procédure non exécutée)
+
+1. Remplacer la valeur du secret associé dans Secrets Manager.
+2. Déclencher un nouveau déploiement ECS afin que la tâche relise le secret.
+3. Vérifier l'état stable du service et les journaux CloudWatch, puis les
+   réponses 401 avec l'ancienne clé et 200 avec la nouvelle.
+
+Cette procédure AWS est préparatoire et n'a pas été validée sur les ressources
+réelles. Escalader au responsable de la VM ou du compte cloud en cas d'accès
+inconnu, d'échec de rotation ou de doute sur l'étendue de la divulgation.

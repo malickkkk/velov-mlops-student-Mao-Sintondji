@@ -33,10 +33,28 @@ python -m velov.data                 # génère data/velov_history.csv (simulate
 python -m velov.train                # entraîne et écrit models/model.joblib + models/metadata.json
 python -m velov.train --mlflow       # idem + journalisation MLflow (puis : mlflow ui)
 pytest                               # tests
+cp -n .env.example .env
+python - <<'PY'
+import secrets
+from pathlib import Path
+
+path = Path(".env")
+content = path.read_text()
+marker = "API_KEY=\n"
+if marker not in content:
+    raise SystemExit("Set API_KEY manually if .env already contains a value")
+path.write_text(content.replace(marker, f"API_KEY={secrets.token_urlsafe(32)}\n", 1))
+PY
+set -a; . ./.env; set +a
 uvicorn velov.api.main:app --reload  # API sur http://127.0.0.1:8000/docs (--reload : en dev uniquement)
 ```
 
-Avec Docker Compose, l'API et PostgreSQL démarrent ensemble :
+L'API exige `API_KEY` pour `/v1/model`, `/v1/predict` et `/v1/predict/batch`.
+`/health` et `/ready` restent publics. `/metrics` n'utilise pas la clé API :
+il doit rester derrière un contrôle réseau; le proxy de supervision le masque.
+Le fichier `.env` est local et ignoré par Git. Ne pas utiliser une valeur de test en production.
+
+Avec Docker Compose, l'API et PostgreSQL démarrent ensemble (Compose lit `.env`) :
 
 ```bash
 MODEL_VERSION=1.0.0 \
@@ -100,6 +118,7 @@ Exemple d'appel :
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/predict \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: ${API_KEY}" \
   -d '{"station_id": 3, "timestamp": "2026-10-06T08:00:00+02:00", "capacity": 20,
        "bikes_available": 12, "temperature": 14.5, "is_raining": false}'
 ```
@@ -173,6 +192,11 @@ IA déclarée. Codex a aidé à adapter Compose, l’instrumentation, le moniteu
 et la documentation à partir du dépôt Vélo’v existant. Les résultats
 proviennent de requêtes HTTPS réelles dans Docker, de `promtool`, de pytest
 et d’un rapprochement PostgreSQL avec les observations synthétiques à H+1.
+
+Pour le TP8, Copilot a aidé à auditer le dépôt et à préparer l'authentification
+par clé API, les tests, les gabarits de secrets et la documentation. Les
+résultats locaux et les opérations non vérifiées sur VM/AWS sont distingués
+dans [l'audit TP8](docs/audit_tp8.md).
 
 ## Exigences du projet
 

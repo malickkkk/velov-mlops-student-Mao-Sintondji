@@ -17,6 +17,10 @@ qui dit oui ou non.
 | EX-07 | Les erreurs importantes sont observables dans les logs | Modèle non chargé, base indisponible : la cause est lisible dans les logs (terminal uvicorn en S1, `docker compose logs` en S2) | S1, S2 |
 | EX-08 | Chaque prédiction est traçable | Entrées, sortie, version du modèle et horodatage UTC journalisés en base | S2 |
 | EX-09 | Un autre binôme peut exploiter le service avec le README et le runbook | Revue croisée : démarrer, vérifier la santé, arrêter, diagnostiquer `/ready` en 503 | S2, S9 |
+| EX-22 | Estimer et documenter les coûts du déploiement cloud | Rapport des hypothèses et mesures dans `docs/couts.md` | TERMINÉ pour les mesures TP7 historiques; à réévaluer si l'architecture change |
+| EX-23* | Aucun secret réel dans le dépôt ou l'image | Gitleaks sur tout l'historique, chemins suivis et historique Docker | TERMINÉ pour les contrôles exécutés : aucun résultat Gitleaks sur les 11 commits et fichiers courants; build amd64 et historique inspectés sans clé API intégrée |
+| EX-24* | Protéger les routes métier par clé API sans bloquer les contrôles de santé | Tests 401/200 sur les routes métier et accès anonyme à `/health` et `/ready` | PARTIELLEMENT TERMINÉ : tests, conteneur local et Locust authentifié réussis; VM/AWS et mesure de performance complète restent à faire |
+| EX-25* | Limiter les permissions cloud et protéger les modèles/clefs | Revue des politiques, simulation IAM, vérification de l'injection Secrets Manager et du transport TLS | PARTIELLEMENT TERMINÉ : gabarits revus statiquement; simulations et validations AWS en attente |
 
 ## Conventions associées
 
@@ -29,3 +33,7 @@ qui dit oui ou non.
 Chaque rendu indique, dans son README, les exigences couvertes et la preuve associée (test, commande, capture).
 Les sessions suivantes ajoutent des moyens de vérification (CI, monitoring, scan), pas de nouvelles exigences
 sans qu'elles soient inscrites ici.
+
+`*` Le dépôt ne contient pas le libellé officiel détaillé des EX-23 à EX-25.
+Leur formulation ci-dessus est un rapprochement provisoire avec le sujet TP8
+fourni par le binôme; elle doit être comparée à l'énoncé du cours avant le rendu.
