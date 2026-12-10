@@ -80,4 +80,5 @@ jobs:
         run: go install github.com/gitleaks/gitleaks/v8@v8.30.1
 
       - name: Scan Git history without printing secret values
-        run: "$(go env GOPATH)/bin/gitleaks" detect --source . --redact=100 --exit-code 1
+        run: |
+          "$(go env GOPATH)/bin/gitleaks" detect --source . --redact=100 --exit-code 1
